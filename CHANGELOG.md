@@ -2,6 +2,12 @@
 
 The build number goes up by one for every delivered set of changes. The game shows it at the top left of the screen, and the server prints it when it starts.
 
+## Build 4
+
+Faction 1 now uses the pre-rendered player art for The Wicked. The sheet has two 64 × 64 frames for each of seven actions in four directions. Both dash frames show the blade. The firing frame adds a muzzle flash, and the orb release has a bright core and a red trail.
+
+The matching mask tints the cloak and sleeves with armour and positions hats in each frame. The hood and eyes keep their original colours.
+
 ## Build 3
 
 The world art pipeline, for the planned look: pre-rendered sprite characters, and low-poly PS1-style models on the tile grid seen from a Warcraft 3-like angle. Gameplay, the camera, the field of view and the sprites are unchanged. Until world art is added, the game looks exactly as it did in build 2.
