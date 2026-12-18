@@ -2,7 +2,7 @@
 
 A top-down roguelike MMO RPG built to the design in `Brief.txt` and the follow-ups `Brief2.txt` and `Brief3.txt`.
 
-The current build is **Build 3**. The game shows the build at the top left of the screen. `CHANGELOG.md` lists what changed in each build and the choices to review.
+The current build is **Build 4**. The game shows the build at the top left of the screen. `CHANGELOG.md` lists what changed in each build and the choices to review.
 
 | Folder | What it is |
 |---|---|
@@ -73,7 +73,7 @@ Players can type `/help` in chat. Admins also get `/give`, `/equip`, `/spawn`, `
 
 For a complete brief for whoever makes the art, see `ART_GUIDE.md`. It covers the art direction, how the game shows art, the exact file formats and naming rules, and how to check art in the game.
 
-All art is still generated placeholder, and it comes in two kinds. Both can be replaced one piece at a time by saving files into a folder; anything you haven't made keeps its placeholder.
+Faction 1 uses the player sheet and clothing mask for The Wicked. Other characters and world objects keep their placeholders until their art is added.
 - **Sprites:** characters, creatures, loot, hats and item icons. These are pre-rendered or painted PNG sheets (see below).
 - **World:** blocks (walls, trees, doors, beds and so on) and buildings as low-poly models, and the ground as tiling textures (see **World art** below). Fire, sparks and bullets are still drawn by code.
 
@@ -262,5 +262,5 @@ Fire, sparks and other effects are still drawn by code in `HotW-Client/Assets/Ho
   - HUD margins for the TV safe area.
 - **Untested:** WebGL (build support is not installed here), Android, Mac and Linux. Build menus exist for all of them.
 - **Passwords:** sent unencrypted over plain TCP. For a public server, put WebSocket behind a TLS reverse proxy (wss) and set `TrustedProxies`.
-- **Art:** all art is still generated placeholder. Sprites, world models and ground textures can all be replaced; see **Art** above. Effects and bullets are still drawn by code.
+- **Art:** Faction 1 has a custom player sprite. See **Art** above for the remaining placeholders and how to replace them. The game still draws effects and bullets in code.
 - **Settings format:** project settings are still in Unity's default binary/mixed format. Running **HotW > Setup Project** from the editor menu switches them to text, which can't be done in batch mode.
