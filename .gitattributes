@@ -1,0 +1,33 @@
+# Text files are stored with LF line endings and checked out with the computer's usual ending.
+* text=auto
+
+# Scripts that need a fixed line ending to run
+*.sh text eol=lf
+*.bat text eol=crlf
+
+# Binary files: never change their bytes
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.tga binary
+*.psd binary
+*.fbx binary
+*.blend binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.ttf binary
+*.otf binary
+*.dll binary
+*.exe binary
+*.zip binary
+*.unitypackage binary
+
+# Unity assets. This project uses "Mixed" asset serialization, so many of these are binary.
+*.asset binary
+*.prefab binary
+*.unity binary
+*.mat binary
+*.anim binary
+*.controller binary
+*.physicsMaterial2D binary

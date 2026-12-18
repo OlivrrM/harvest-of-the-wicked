@@ -1,0 +1,90 @@
+Version Control:
+Each time a new set of changes is done to the game, changing at least something, the "Build Number" needs to increment by one. The build right now should be build zero, but after recompiling, it should be build 1. This will be shown at the top left of the screen.
+
+Build 0:
+One issue has been found. It seems all roofs render even outside of render distance. I see they are all one mesh together, which is presumably intentional. But on a world were there will be a lot of buildings, having tens of roofs rendering outside of render distance shouldnt be the case, unless there is a reason for this im not understanding.
+Opening the chat using "/" doesnt select the chat box, instead i have to manually click it right now.
+When using /help, the list of commands isnt split over each line, instead its all on one line and eventually cuts off.
+Entering a house sometimes makes you quickly go in and out of the house if you keep moving forward, as the orientation of the interior of the house doesnt always match up with the exterior orientation.
+I will give you a detailed rundown of each item in the game and its stats. But until then, please dont make Orb weapon type abilities have ricochet, as that is meant to be unique to the firearm projectiles.
+When aiming with the firearm, when the camera pans in the direction your mouse is, the movement is extremely smooth, when instead it should feel a lot more sharp.
+When attacking an NPC or another faction and kiting them away from their spawn, they eventually start walking back to their spawn point. From here you can still attack them and they wont attack you, instead they will only focus on going back to their spawn. This is a loop hole that makes combat against the other factions much easier to deal with. Instead, allow the player to be able to kite enemies as far as they want, however if the player stops attacking the enemy, the enemy will eventually run back to its spawn. If you shoot the enemy whilst its running back to its spawn, it will start attacking you again. Whilst the enemy is running back to its spawn, its health regen is vastly sped up.
+When dropping multiple items ontop of each other, they should all go into the same bag, rather than each in seperate bags.
+
+Camera:
+Pressing X should reset the orientation of your camera
+
+Naming:
+The name of your character should always just be your username. You do not choose the name of any specific character you make. This is just to make things simple.
+
+Equipment Inventory:
+The inventory needs to be explained in greater deal as the current way it works is not exactly how I invisioned it.
+Your character has 4 equip slots.
+The first equip slot is your weapon. This means your weapon is always active as long as its within the weapon equip slot, unlike how it works currently were you need to select the item from your inventory.
+The second equip slot is your armour. The focus of armour is mostly to increase defense stats. When wearing a piece of armour, the color of your armour on your character sprite changes depending on the armour. Each armour tier will have a specific hue. It will not be a drastic change in color, just a minor hue shift. When player character art is created, a mask will be used to show which pixels are effected by this armour hue shift. This gives visual identity to armour, whilst not requiring complete new sprites to be created for each character and angle. The hue of each armour tier will also be different when worn on each faction.
+The third equip slot is your hat. The focus of your hat is to increase a specific weapon types stats. So some hats are designed to increase melee stats, some for firearm, some for orbs. When wearing a hat, it is visually shown as a seperate graphic on the characters head. Hat graphics will have all 4 camera angles, but will look the same on every player character model. Hats also wont have any animation, so each hat tier will only require 4 sprites.
+The third equip slot is the chain. The chain gives stat increases. Different chains give different stats, with some even giving multiple stats. Each tier of chain includes variants for all stats. Chains above tier 4 will include abilities, ones relevant to their stat increase. To use a chains ability, press space. These abilities for the chains above tier 4 have not been decided yet. Abilities will start basic, such as doing a burst healing for all nearby friendly (friendly by reputation) entities, or for a damage ability possibly an AOE where the mouse cursor is. These will be fully designed later. Chains will not show any visuals on the player character.
+
+Armour note:
+Almost all armour in the game will be cloth related. This will make more sense when we get to the graphics and design of the characters of the game. Basically, they almost always wear cloth, so having something like iron or steel armour wouldnt really make so much sense.
+
+Item Inventory:
+Now we have established the 4 equipment slots for each character, now to discuss the actual inventory were you can hold items that arent equipped.
+Your character starts with 1 bag, which includes 4 slots.
+Below your 4 inventory slots you will see you have 2 bag slots and 2 pouch belt slots.
+Bags include 4 inventory slots. They can be found from most enemies around the world, however they are quite rare.
+A pouch belt also has 4 inventory slots. However they are only found from much more dangerous enemies in the game. Pouch belts are even rarer than bags and are most desired.
+So with 2 bags and 2 pouch belts, you can have a maximum of 16 inventory slots.
+I am unsure as of right now how exactly these slots will be presented on the user interface. If nessesary, pressing B could toggle between showing only 4 inventory slots and showing all available inventory slots.
+
+Character stats:
+Below is a recap of stats from Brief.txt:
+Lifeblood: +2HP upon base health. Player characters have a base health of 50HP.
+Invocation: The stat relative to the usage of orb weapon type. The invocation required to used a tiered item is: ((Tier - 1) * 10).
+Finesse: The stat relative to the usage of melee weapon type. The finesse required to used a tiered item is: ((Tier - 1) * 10).
+Deadeye: The stat relative to the usage of firearm weapon type. The deadeye required to used a tiered item is: ((Tier - 1) * 10).
+Below are new designed stats:
+Quickness: +0.5% increase to base movement speed.
+Hardiness: -0.5% to incoming damage.
+
+Firearm changes:
+Ammo needs to be less common. This is because firearms are meant to do a LOT of damage.
+Damage from a firearm projectile should increase the further it has travelled.
+Firearm projectiles should do less damage every time they ricochet (if this hasnt been done already, i dont remember), as well as its distance damage modifier resetting.
+Firearms should have a pistol whip ability, which does very low amounts of damage, however it stuns the target for a second. However every time the target is stunned, the time they are stunned for is halved. Firearms need a melee mechanic otherwise when you run out of ammo you have no way to deal any damage in any way.
+
+Weapon type stat increased purpose:
+Right now the invocation, finesse and deadeye stats simply just serve as a stat that needs to be increased in order to use higher tiers of the corresponding weapon type. As well as that functionality, they will also serve as a "resource" towards their respective weapon type. Below will go over how each will interact with their corresponding weapon type:
+With Invocation, when shooting with left click with an orb, each shot will reduce your Invocation. When using right click to cast, this will use much more Invocation. Invocation starts regenerating after a second of not shooting. Think of this as "mana" being used. Your Invocation stat is your "max mana". Each tier of orbs stats will scale acordingly with the amount of Invocation used each shot, so when you get 100 Invocation and can use tier 10 orbs, it wont feel like you have almost unlimited Invocation, as tier 10 orbs will use roughly 10 times the amount of Invocation.
+With Finesse, your finesse will go down every time you dash. This wont be so much of a problem for the player if they are just dashing every few seconds, however if you are in a situation were you are constantly killing enemies and your dash cooldown is being frequently reset, having your finesse deplete results in you not being able to spam it for as long as you want. Finesse will regenerate over time. Whilst swiping using left click, your finesse regeneration should be slowed down.
+With deadeye this could be the most synificant increase in purpose out of the three stats. When shooting without aiming, your shot will go in a random direction within an arc infront of your character. This arc is decreased the longer you aim. The arc is decreased even faster if you aim and stand still. As the arc decreases as you aim, your deadeye bar goes up, an indication of how accurate your shot will be. Higher deadeye stat not only increases the speed at which the arc decreases, but also decreases the lowest possible size of the arc. Once again though these will be scaled depending on what tier of firearm your using, as well as what firearm type. Heavy (sniper) firearms will allow for most accurate shot (smallest arc), but will take the longest for the arc to decrease. Light ammo firearms (SMG's), will have the least accurate shot (largest arc), but will take the least amount of time for the arc to decrease. Medium ammo firearms will be inbetween.
+Note about the three stats explained above - when i described in Brief.txt about having the stat relative to the weapon type your currently using shown below your healthbar, it was because I wanted these stats to work as described above eventually. The UI bar visual will have its max value as the corresponding stat value, just as the healthbar has its max value as your max health.
+
+Biomes and enemies:
+Each biome will have unique pests. The reason for this is both aethstetic as well as for gameplay reasons explained below in relation to items.
+
+Character starting gear:
+Each faction will start with a specific weapon type, and may start with only a hat or only a piece of armour.
+Faction 1 will start with a tier 1 melee weapon type, as well as a tier 1 piece of armour.
+Faction 2 will start with a tier 1 orb weapon type, as well as a tier 1 hat.
+The other factions have not been decided yet.
+Each faction and biome will have their own relationship with different item/weapon types. For example, faction 1 will have a lot of lower tier melee weapons, however they will have good high tier firearms. This is also represented in the items dropped from the pests in the biome. Low level pests will mostly just drop lower tier melee weapons. However higher level enemies will drop higher level firearms. Faction/biome 1 will have armour all throughout the tiers, however hats will mostly only be found in higher tiers from higher level enemies.
+Faction/biome 2 in terms of items will be almost exclusively orbs, as well as hats throughout all tiers. However armour will also be found throughout all tiers, just not as commonly.
+This dynamic of having each biome specialise more in a specific type of item and different tiers gives players reason to go to other biomes, both to kill pests within the biome but also potentially to kill the biomes faction.
+
+Enemies and item tier drops:
+It must be stated that the tier of items dropped by enemies is relative to how high level they are. Higher level enemies will generally drop higher tier gear. Whilst lower level enemies will drop lower tier gear. Also heavy ammo will be more common throughout higher level enemies, whilst light and medium ammo is found more commonly throughout the lower levels.
+
+General combat decision:
+Combat should feel tactical, meaning damage across the board should be increased. Although increasing stats through leveling and gear is helpful, almost all combat situations should feel like you can easily die if you make a mistake.
+
+World Generation:
+Im not looking to have roads between each of the factions. Infact there shouldn't be roads. I want the outdoors outside of the bases to feel unknown. However I would like smaller roads between each of the buildings within the faction bases.
+Faction bases shouldnt have walls around them. I may change my mind on this later however.
+
+Civilians:
+Civilians shouldnt get increased speed or faster regeneration, instead the incentive to become a civilian should be in having much faster stat increases for non-combat related stats, such as farming, fishing and possibly mining. However, please do not add any of those 3 components to the game yet, as I haven't designed them yet.
+You should only loose your civilian status if you hurt another enemy, not for just holding a weapon.
+
+Platform support question:
+Is this game still deployable for Xbox360? As that was a very desireable criteria. Obviously AI cannot actually test on real hardware, however are the general criteria being met? Such as using supported libraries.

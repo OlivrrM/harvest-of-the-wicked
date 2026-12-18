@@ -1,0 +1,39 @@
+# Files that Unity or dotnet generate. They are rebuilt automatically, so they stay out of the repository.
+# Paths start with / so they only match these exact folders (Git on Windows ignores letter case,
+# so a loose "data/" would also hide the source folders named "Data").
+
+# Unity client
+/HotW-Client/Library/
+/HotW-Client/Temp/
+/HotW-Client/Obj/
+/HotW-Client/Logs/
+/HotW-Client/Builds/
+/HotW-Client/*.csproj
+/HotW-Client/*.unityproj
+/HotW-Client/*.sln
+/HotW-Client/*.suo
+/HotW-Client/*.user
+/HotW-Client/*.userprefs
+/HotW-Client/*.pidb
+/HotW-Client/*.booproj
+/HotW-Client/*.log
+/HotW-Client/sysinfo.txt
+/HotW-Client/.vs/
+
+# Server and bot build output
+/HotW-Server/src/*/bin/
+/HotW-Server/src/*/obj/
+/HotW-Server/tools/*/bin/
+/HotW-Server/tools/*/obj/
+
+# Written when the server runs from HotW-Server: local settings, accounts and saved worlds
+/HotW-Server/server.json
+/HotW-Server/data/
+
+# Editors and operating systems
+.vs/
+.vscode/
+*.swp
+Thumbs.db
+Desktop.ini
+.DS_Store

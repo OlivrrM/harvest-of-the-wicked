@@ -1,0 +1,19 @@
+Build 1:
+Left clicking with Orb weapon type should do less damage. The main focus is casting with right click. Left click is useful for picking off very low health enemies and slowing them down.
+Pests should spawn just a little bit further away from faction bases, and more difficult enemies from a full moon should stay further back from faction bases. This is to ensure a new player doesnt get instantly killed the second they leave the faction base. Generally, going AFK in a faction base, if it isnt being attacked by other players, should mean you wont die.
+You should be able to destroy other faction base buildings. It was mentioned in Brief.txt about how building being destroyed will work, and how they will be set on fire after going below 50% HP and how that would work.
+There is a lot of noise on the floor within faction bases. It seems half the tiles on the floor are one color and the other half are another color, all dispersed randomely.
+Doors seem to render as just cubes like placed lumber.
+The chat should be able to scroll using the mouse wheel to see above text.
+Generally increase the range of firearms. Also, only show the arc when aiming.
+Sometimes tooltips cut off, with the last line of text only being half visible.
+
+Loot:
+Enemies should drop things less often, as there are bags everywhere. This is so a focus can be put more towards doing quests, which will be discussed later.
+Loot dropped from an enemy should be presented as a corpse, not a bag. For now you can do placeholder art, but the corpse will just be a pile of a few bones, flesh and blood. Loot dropped by a player will show a bag graphic.
+
+Waking up:
+When you replay a character that previously died, you should wake up next to a bed in a medic building. The medic building will have further purpose later on, but for now it is the respawn point.
+
+Faction repopulation:
+Factions should be able to repopulate as time goes on outside of combat, if they dont already. This is so factions dont just die out from being attacked by pests over time without any input from players.

@@ -1,0 +1,4 @@
+# Palette for the Harvest of the Wicked world templates
+newmtl world
+Kd 1 1 1
+map_Kd world.png

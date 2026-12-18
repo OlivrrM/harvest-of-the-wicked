@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+    <RootNamespace>HotW.Server</RootNamespace>
+    <AssemblyName>HotW.Server</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <!-- Shared gameplay code uses C#4 style (it also compiles inside Unity 5.4); silence style suggestions for it. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- The gameplay core is shared with the Unity client. It lives in the client project so Unity compiles it too. -->
+    <Compile Include="..\..\..\HotW-Client\Assets\HotW\Shared\**\*.cs" Link="Shared\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="server.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('server.json')" />
+  </ItemGroup>
+
+</Project>

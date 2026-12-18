@@ -1,0 +1,6 @@
+# Harvest of the Wicked world model template: buildingwall_cross
+# Wall crossing: joins all four sides.
+# 1 unit = 1 tile. Origin: the centre of the tile (or of the building's footprint) on the ground. North is +z in the game.
+mtllib world.mtl
+usemtl world
+s off

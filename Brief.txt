@@ -1,0 +1,187 @@
+
+Game title:
+Harvest of the Wicked
+
+Basic overview:
+Harvest of the Wicked (HotW) is a free to play, top-down roguelike MMO RPG.
+The game is available to play on the web browser (Via WebGL), desktop client (For Windows, MacOS, Linux), mobile (Android, possibly iOS), as well as for legacy systems (Xbox360, possibly PS3).
+The game is cross platform, meaning anyone can play with each other from any of the platforms just listed.
+
+Game engine and network backend:
+The game will use the Unity game engine.
+Because the game is designed to be able to deploy for Xbox360, the Unity version used will be Unity 5.4.1f1.
+Because the game is cross platform and available for consoles over multiple generations, using a pre-existing networking library will not be possible. Instead, the networking backend will have to be designed from the ground up. This could be through the TCP library or whatever is best suitable for the requirements.
+
+Servers and hosting:
+The servers will be hosted by the developer (Me), with the client automatically configured to join said server.
+However, plans for server software to be available to everyone and for a self-hosted experience will be possible.
+The game will include an account registration system, in which users will have to sign up with an account to join a server.
+Users who are self-hosting a server will also have to host their own accounts. This will be very similar to how World of Warcraft works. You obviously need a Blizzard account to join official servers, but if your joining a private server you will need to make an account for that server.
+With that being said, the main goal for this project is the servers hosted by the developer (that being me). I would like to host an MMO RPG over a long period of time, with changes, events, and history.
+Self hosted servers will be a secondary goal, which you will be able to access on Github, as I believe giving users the ability to self host servers is important.
+
+Presentation:
+The game will strictly only be played on a flat plane, meaning in unity gameplay will only take place over the X and Z plane, only visual related things will interact on the Y plane.
+The game will be presented in third person, at a 45 degree angle looking downwards on your character.
+Entities, players, enemies, will all be rendered as 2D billboards.
+Terrain, barriers, props, trees, buildings will be rendered in 3D, with extremely basic geometry.
+The camera will be authographic, and can be rotated around the player.
+The player will render with different sprites depending on what direction the camera is facing towards it, whilst enemies and other entities will always have the same sprite regardless of what angle.
+The presentation will basically be very similar to Realm of the Mad God (RotMG), but with just a bit more 3D models.
+
+Gameplay:
+We have talked about the backend, servers and presentation, now onto the gameplay.
+As said before the game is an MMO RPG with roguelike mechanics. Players make a character, kill enemies to gain XP and find loot and level up. Players can explore the world to find new biomes, bosses as well as interact with other factions and encounter PvP.
+Below we will go over different mechanics in more depth.
+
+Instances:
+The game will be split into instances. An instance contains the whole game world, and the server will have multiple. This is because instances can be "taken over" by a faction, over a very long process. When first going onto the game, you will navigate a user interface to select an instance, with a brief description and info as to the current state of it.
+
+Character:
+When joining an instance, you need to create a character (if you haven't got one already). The game is split into 5 different factions. When you create your first character, you will be assigned to faction 1. When your character dies, you will be locked out of being able to play that character. Once your character on faction 1 dies, a new character has to be made on faction 2. When your character on faction 2 dies you then have to make a character on faction 3, etc. This process repeats until you wrap back to faction 1, were you can now play your first character again, but you will be greatly set back. This process of having a set of 5 characters that you play, but only in a fixed order, with a big insentive not to die but also still retaining long term progression, could be quite fun.
+
+Factions:
+Each faction is very different. Each faction is its own race (Like how you can play different races in World of Warcraft). Each faction has its own starting area. Each faction can kill each other, but you cannot hurt your own faction. Each factions starting zone contains its own bosses, which can be killed by other factions for unique rewards. The rewards a faction boss has can only be obtained by other factions who kill it, not its own faction. Beyond the 5 factions you play through, there is other factions that are hostile to all factions, who contain their own bosses. The goal is to create a unique Player vs Player dynamic between each faction, whilst also giving each faction the option to group up to go against non-playable factions.
+When a faction is entirely taken over, meaning all its NPC's and bosses are killed, players cannot play as a character on that faction, and if that faction is the next in line after their character dies, it is skipped. An instance is "taken over" when all but one faction are remaining. That faction will be given unique rewards and the instance is then reset. There are benefits to taking over an instance, as well as retaining peace with each faction in order to take on non-playable factions.
+Players are allowed to take one character to another instance if they want, just like how you can take a character on Terraria and play it on other worlds. This is important as some players might want to still progress their character but not on an instance with a particular political climate.
+
+Combat:
+As mentioned earlier the game is topdown at a 45 degree angle, with a camera that can be rotated.
+Characters will need a weapon in their weapon slot to engage in combat, otherwise they are considered a civilian (Sort of like the PvP toggle in World of Warcraft, swapping out a weapon will require you to wait 5 mins in order to be considered civilian). Being a civilian will give you a variety of buffs, but not nessesarily make you imune to PvP, however we will go over that later.
+Holding left or right click will make the character point towards the mouse. This will be the direction your attack goes. Otherwise, the player will be facing in the direction it last moved towards.
+There are 3 weapon types, they include Melee, Firearm and Orbs, each play very differently.
+Weapons that you find have their own Tier, the higher tier the more powerful generally.
+Characters will need to use a weapon type in order to improve their proficiency in that weapon type. The higher the proficiency level in that weapon type, the higher the tier of that weapon type they can use. This basically makes each character have to lock into a particular play style as they progress.
+Players have a healthbar, as well as 3 other bars, each being for a different weapon type, with each being tied to a particular stat that can be upgraded. So on screen there will be 2 bars, the healthbar and secondary bar, which will display the bar relative to the weapon type you are using.
+
+Weapons will include the below stats:
+Tier - Indicator of item power, and requirement for character to be able to wield
+Damage A to B - Deals random amount of damage between A to B
+Cast Time - Time required to cast attack, will only apply to Orbs for the most part. Casting requires character to stand still and wait until bar onscreen fills up.
+Range - Distance of attack
+Ricochet - Amount of times attack will ricochet off a wall. A core component of combat. Every surface in the game world will have a "ricochet Decay" value, which will by default be 1, that will lower the amount of ricochets left on the attack. This stat will never apply to melee weapon type.
+Cooldown - The application of this stat will be explained for each weapon type.
+
+Stats that don't apply to a weapon will not be visible.
+Each weapon type includes an action that happens on left click and right click. These will be explained below.
+
+The below sections will go over each weapon type in more detail and how they are used in combat:
+
+Melee Weapon Type:
+The melee weapon type is designed for close combat. It is intended for very high damage, quick movement but high risk.
+Holding left click will do a close range attack, swiping in the direction your mouse is. This swipe will be a visual attack that goes from left to right infront of the character. Anything that touches this visual swing will take damage. The distance at which this swing goes is relative to the range stat on the weapon.
+Holding right click will dash in the direction of your mouse. This will quickly move your character in the direction towards your mouse, dealing damage to anything it goes through.
+The cooldown stat is the time between each swipe using left click. It is also used to calculate the cooldown for dashing, using the equation (Square root of ([cooldown] * 10)). If an enemy that has been hit by the dash attack dies, the cooldown for dash is reset. The damage done from a dash is 150% of the damage stat.
+Dashing is only available for melee weapons above tier 1, for reasons to be explained later.
+
+Firearm Weapon Type:
+The firearm weapon type is designed for precise long range combat, with very high damage but requires good aim, good timing and uses ammunition, a limited resource.
+A firearm weapon will require ammo. There is 3 ammo types: light ammo, medium ammo, and heavy ammo. Each gun will require one ammo type. Guns which shoot fast, such as an SMG will require light ammo. Light ammo can be found in high quantities. A pistol or assault rifle will require medium ammo. Medium ammo can be found in quantities higher than light ammo but lower than heavy ammo. Heavy rifles or snipers will require heavy ammo. Heavy ammo is found in low quantities. Ammo is an item you can have in your inventory that you drag ontop of a gun to let the gun use it.
+Left clicking with a firearm will shoot it as a projectile. The time between shots is relative to the cooldown stat of the weapon. Unlike other weapon types, the cooldown of shots can never change, regardless of other stats the character may have.
+Holding right click with a firearm will "scope in", helping with better aiming. This will shift your camera towards your mouse, so the character is no longer in the center of the screen. As well as this, a line will appear to visualise your line of sight, making it easier to see what exactly youll hit. Holding right click to aim will also slow you down by 66.66%.
+Firearms take advantage of the ricochet stat, which is a big part of this weapon. Almost every gun will have a ricochet stat of at least 1. Ricochet makes projectiles bounce off walls, meaning you have a higher chance of hitting something, or even hitting something that isn't within your line of sigt. As mentioned previously however, some surfaces may lower the amount of times your bullet can ricochet, however there could even be walls that increase the amount it can ricochet, by having a ricochet decay of something less than 1 (0.5 would double the amount of ricochets). Each time a bullet ricochets, it lowers the damage it will do by 10% of the damage stat.
+
+Orb Weapon Type:
+The orb weapon type is an alternative ranged weapon type to the firearm, which doesn't use any form of ammunition. It doesn't require such precise aim and is a lot more flexible, but won't do nearly as much damage and can require good timing.
+Holding left click using the orb weapon type will shoot spell projectiles in the direction of your mouse. The speed at which you can shoot these projectiles is relative to the cooldown stat. These projectiles will do low damage but will slow down the enemy. Projectiles shot from holding left click will do 10% of the damage stat.
+Holding right click will charge up a big projectile. When holding right click a cast bar will appear on screen. The time it takes to cast is relative to the cast time stat on the weapon. Letting go of right click will make the cast bar quickly go back down. You cannot move whilst casting, otherwise the cast will instantly be cancelled. When you cast a projectile using right click, it will shoot a much bigger projectile, doing 100% of the damage from the damage stat.
+The idea of this weapon type is to first do small amounts of damage to the enemy to slow them down with left click, then as they are slower, timing your cast ability with right click to do big damage. The combination of slowing enemies down and timing your cast projectile well is the design of this weapon type.
+
+Now we have gone over the 3 weapon types, below is an overview of enemies and how they work in combat:
+
+Enemies:
+An enemy is a living entity that does not like your faction. By default all other factions will be neutral, meaning they wont attack you unless you attack them, however can become hostile if you go near them if your factions reputation with them is low. The reputation system will be explained later.
+Enemies also include living entities from non-playable factions.
+Enemies can also include living entities that are found in the wild, which arent tied to any particular faction. These are called pests (Theoretically could be part of "Pest" faction in the backend just to make things easier). Pests often come out more at night, and are even more frequent if its a full moon. Day/night cycles will be explained later.
+Enemies work similar to players when it comes to combat, as in they also use either of the 3 weapon types themselves. Enemies will most commonly use the melee weapon type, as in their attacks will use the same mechanics. However harder, more advanced enemies will use the Orb weapon type combat mechanics or even firearm weapon type mechanics. It is important that these weapon type mechanics work not just for players but also for NPC's.
+
+Day/night cycles:
+The instance will have day/night cycles. During the day there will be less frequent pests spawning, however there will still be a few. Day time is best suited for hostile or non-hostile interactions with other factions, as well as focusing on non-combat related tasks that will be discussed later. Visually day time wont look sunny, it will still be gloomy but just not as dark and reliant on light sources. More on the visual/graphical side of the game will be discussed later.
+During the night time pests will spawn very frequently. During this time it is nessesary to be within somewhere safe, such as your factions spawn area, or a built structure. As there are so many pests in the wild it is a good time to get a lot of xp and loot from killing them. There will be unique pests that only spawn during night time.
+Living entities that are a part of factions, both playable and non-playable factions wont be effected by day or night cycles, however pests will be hostile towards everything, meaning factions will naturally be attacked by them, however a faction will never be in any real danger just from pests as there wouldnt be enough to do any synificant damage.
+On your screen there will be a small indicator as to the sun during the day, and the moon during the night. During the night there is a chance the moon displayed on screen will be a full moon. This will result in much more pests spawning, and even unique enemies to spawn during this time, overall a much harder challenge.
+
+Reputation:
+Each faction will have a level of reputation with each other faction. This is a value between -1000 to 1000, with -1000 being hated and 1000 being the most friendly stance. The calculations for how reputation will go up and down is going to be very complex and detailed, and will be determined at a later date. By default every faction will have a repuation of 0 with each other. No matter what reputation level you are, you will always be able to attack a faction, and as a result lower the reputation. However, the higher the reputation is, the more you will be able to interact with the NPC's within the faction.
+Here are the basic reputation levels:
+-1000 to -800: Hated - will attack on sight. It will be extremely difficult to regain reputation from this point.
+-800 to -200: Hostile - will attack on sight. Reputation can be regained by killing other factions that the hostile faction is also hostile with.
+-200 to 200: Unsure - wont attack on sight. Only a small amount of NPC's will talk to you. However these few NPC's can allow you to gain more reputation.
+200 to 800: Tolerated - wont attack on sight. A few more NPC's will talk to you, and your faction will have access to a small amount of unique items
+800 to 1000: Friendly - wont attack on sight. With this level of reputation, you will have access to a decent amount of unique items, however you can still attack the faction, and to gain the most valuable items you will still need to kill the faction boss.
+
+Tile-based world and Building:
+It is very important to know the world will be split into tiles. Although there will be 3D models that are placed within the world at various angles, they will occupy the tiles they are within.
+The world is split into tiles as it makes bullet ricochet much simpler to calculate within a real-time online game. You will only collide with tiles, and there will not be anything collidable that moves. This also makes the mechanics of the game much simpler. Bullets will not ricochet against entities.
+With the tile-system in place, this gives the ability for tiles to be destroyed and placed, making for new gameplay mechanics.
+Some areas of the game might require the player to destroy tiles in order to proceed through an area.
+However when it comes to building, players can obtain a lumberjack axe, which is a tier 1 melee weapon (meaning it doesn't have the dash ability).
+The lumberjack axe can be used to chop down trees, which will give the player logs.
+Logs can be taken back to a sawmill at your factions spawn base to be processed into lumber.
+Lumber can be placed to occupy a tile. From here you can build structures, which can be used as safe houses to stay in.
+Players cannot place blocks within a faction spawn base. It has to specifically be in the wild.
+Trees will grow back naturally.
+An NPC will allow you to convert x amount of lumber into other building materials, such as doors and torches, which can also be placed.
+Building mechanics make the world a lot more interactable and exciting, making for another dimension of gameplay, and work well with a faction based system. However, lumber wont be easy to get, and it will take a while to get enough lumber to build a synificant sized structure. And as well as this, other players from other factions can destroy player-placed tiles. Pests can also break down doors if they have agro with something inside of the structure.
+An important part of the tile-based system the game has is that if you are standing within a fully enclosed space, such as a player created structure, all the tiles outside will be blanked out, and you will not be able to see anything thats going on outside.
+
+Randomely generated world:
+Each instance will be randomely generated. The instance will contain 5 biomes, with each faction spawn base always spawning within a corresponding biome. Each biome will look different, with different enemies and a different playable faction.
+There may be more biomes, but new biomes that I design will not include a playable faction.
+Each faction has a faction base. This is were you spawn if your character is of that faction. The faction base includes all the NPC's the faction has, as well as the faction boss. It is the main hub for the player of that faction. Although your faction can become friendly with other factions, meaning you will have access to other factions NPC's, you will always have access to everything within your own faction.
+Faction bases have buildings and NPC's randomely placed. Buildings generated throughout the world and within faction bases are different from structures produced by players using tiles. These generated buildings will be their own small 3D model, which you can enter. When you enter these types of buildings, you are sent to a seperate location, which has the interier of the building. The tiles outside of the room are blank. This is how games such as the legend of zelda for the NES and links awakening does it, it gives the illusion of being within the room, although the actual 3D model that represents the building from the outside is much smaller.
+Buildings can be destroyed by other factions, although they have a large amount of health. When a building is below 50% health, it is set on fire to indicate it is below 50% health. If you are within the building whilst it is below 50% health, the whole interior will be shown as on fire and you will take damage, with the blank tiles on the outside being replaced with a fire effect.
+
+Faction Bases:
+I do not have details right now of exactly what will be within faction bases, besides a rough idea being they will include quest givers, vendors, the faction boss and various buildings. Each faction will look different with different looking buildings.
+
+Graphics:
+I have specifically been vaige about the aethstetic of the game and how it will visually look and its style. This is because I plan to create the art myself, as I dont think AI can produce the exact ideas I have in my head. However I will explain mechanics that I want implemented in order for me to then plug in the graphics I create.
+Firstly as mentioned before entities will be 2D billboards whilst terrain and props, usually ones that occupy tiles, will often be 3D.
+Player characters will face 4 different directions relative to the angle of the camera.
+The animations will be very basic. Each action will include 2 sprites.
+For walking, this will be 2 sprites that interchange, depending on how fast the character is moving. However, this will be 2 sprites for each direction, so in total 8 sprites.
+There will be 2 sprites for standing, for each direction. These will interchange at a set speed, but that speed will be doubled if health is below 50% (to indicate fast heart rate).
+There will be 2 sprites for attacking for each weapon type, for each direction.
+For firearms, the first sprite will visualise the "Aiming". This sprite will be shown when holding right click. The second sprite will visualise the actual shot going off. When left clicking to shoot, it will display the second sprite, followed with the first sprite briefly after, then moving back to idle.
+For melee, the first sprite will visualise getting ready to swing, whilst the second sprite will visualise the full swing. When left clicking, it will first display the first sprite, then quickly display the second, with the time inbetween being relative to the cooldown of the item. When dashing, at the start of the dash it will show the first sprite, then for the rest of the dash it will show the second. At the end of the dash the animation will end.
+For orb melee type, the first sprite will show the character getting ready to cast the spell, and the second sprite will show the character actually shooting the spell. When shooting with left click, it will first show the first sprite, then quickly the second. For holding right click, during the casting it will show the first sprite, then when the projectile has been shot, it will show the second sprite.
+As mentioned previously, only player characters will have sprites for each facing direction, all other entities will just have sprites for one direction.
+It is important a system is created to handle all of these scenarios listed above and to make it easy to basically plug in my graphics I create, and to be able to adjust animation timing, etc.
+As mentioned previously the game will display quite similar to how Realm of the Mad God looks, both in its orthographic 45 degree camera angle, its angled sprites, billboarded sprites, and basic animations. RotMG was a big inspiration for this game.
+
+Leveling and progression:
+Killing enemies will grant XP. You will start at level 1 and will require 100 xp to level up. Every time you level up, the xp requirement is doubled. I may change this xp requirement later on however, but I am specifically interested in a steep curve. Every time you level up your stats increase by 1. Below are the stats for a character and what they do:
+Lifeblood: +2HP upon base health. Player characters have a base health of 50HP.
+Invocation: The stat relative to the usage of orb weapon type. The invocation required to used a tiered item is: ((Tier - 1) * 10).
+Finesse: The stat relative to the usage of melee weapon type. The finesse required to used a tiered item is: ((Tier - 1) * 10).
+Deadeye: The stat relative to the usage of firearm weapon type. The deadeye required to used a tiered item is: ((Tier - 1) * 10).
+More stats will be designed later.
+
+User Interface:
+User interface will be decided later on. For now debug values can just be displayed on screen.
+
+Keyboard controls:
+WSAD - Movement
+Q and E - Rotate camera
+Mouse + hold click - Face direction of mouse.
+
+Controller:
+Left joystick - Movement
+Right joystick - Face direction of joystick.
+LB and RB - Rotate camera
+RT - Left click weapon
+LT - Right click weapon
+
+Mobile:
+On-screen controls - will be decided later
+
+Monitization Model:
+Although this isn't a goal for the beginning of the project, it is a long term goal to have pay to win mechanics within the game. Players will be able to pay money to receive a premium currency, that they can spend at a dedicated NPC vendor in any of the spawn hubs to be able to purchase items to progress in the game.
+
+Things not designed yet:
+Inventory - for now 4 slots will be available, however progression to increase inventory size is not decided.
+Controls - only basic controls have been decided above. More advanced interactions havent been decided.
+NPCs, vendors and faction base NPCs - Not fully designed only basic ideas.
+UI - Not designed yet, however thinking about something similar to Doom, with a section of the screen being used and the actual game itself being rendered above.
+Generally I will come back to this document to design further parts of the game, and to flesh out the idea more.
