@@ -12,6 +12,12 @@ public sealed partial class Instance
     public void Interact(PlayerEntity p, int targetId)
     {
         if (!p.Alive) return;
+        if (targetId == BenchTarget)
+        {
+            if (FindSawBench(p, out int bx, out int bz)) BenchDialog(p, bx, bz);
+            else p.Session.Notice("There is nothing here to interact with.");
+            return;
+        }
         ServerEntity t = null;
         if (targetId != 0)
         {
@@ -67,7 +73,7 @@ public sealed partial class Instance
     public void DialogChoice(PlayerEntity p, int npcId, int option)
     {
         if (p.Dialog == null || p.Dialog.EntityId != npcId || !p.Alive) return;
-        if (!Entities.TryGetValue(npcId, out ServerEntity e) || e.Space != p.Space || Dist(p, e) > DialogRange)
+        if (!DialogSourceValid(p))
         {
             CloseDialog(p);
             return;
@@ -81,8 +87,7 @@ public sealed partial class Instance
         foreach (PlayerEntity p in Players)
         {
             if (p.Dialog == null) continue;
-            if (!Entities.TryGetValue(p.Dialog.EntityId, out ServerEntity e) || e.Space != p.Space || Dist(p, e) > DialogRange || !e.Alive)
-                CloseDialog(p);
+            if (!DialogSourceValid(p)) CloseDialog(p);
         }
     }
 
@@ -204,6 +209,83 @@ public sealed partial class Instance
         }
     }
 
+    /// <summary>Whether whatever a player's dialog came from is still there and in reach.</summary>
+    bool DialogSourceValid(PlayerEntity p)
+    {
+        int id = p.Dialog.EntityId;
+        if (id < 0)
+        {
+            // A tile (an outdoor saw bench): id is -(tile index + 1).
+            int index = -id - 1;
+            int x = index % Map.Width, z = index / Map.Width;
+            return p.Space == 0 && Map.BlockAt(x, z) == BlockType.SawBench && Dist(p.X, p.Z, x + 0.5f, z + 0.5f) <= DialogRange;
+        }
+        return Entities.TryGetValue(id, out ServerEntity e) && e.Space == p.Space && Dist(p, e) <= DialogRange && e.Alive;
+    }
+
+    // ------------------------------------------------------------------ outdoor saw bench
+
+    /// <summary>InteractMsg target meaning "the saw bench next to me" (benches are tiles, not entities).</summary>
+    public const int BenchTarget = -1;
+
+    /// <summary>The nearest saw bench on a standing building's deck within reach, outdoors.</summary>
+    bool FindSawBench(PlayerEntity p, out int bx, out int bz)
+    {
+        bx = bz = 0;
+        if (p.Space != 0) return false;
+        float best = Balance.InteractRange + 0.5f;
+        bool found = false;
+        int px = (int)MathF.Floor(p.X), pz = (int)MathF.Floor(p.Z);
+        for (int z = pz - 3; z <= pz + 3; z++)
+            for (int x = px - 3; x <= px + 3; x++)
+            {
+                if (Map.BlockAt(x, z) != BlockType.SawBench) continue;
+                if (!Layout.TileToBuilding.TryGetValue(Map.Index(x, z), out BuildingInfo b)) continue;
+                if (b.Destroyed || !BuildingKind.HasOpenDeck(b.Kind, b.Faction)) continue;
+                float d = Dist(p.X, p.Z, x + 0.5f, z + 0.5f);
+                if (d >= best) continue;
+                best = d;
+                bx = x;
+                bz = z;
+                found = true;
+            }
+        return found;
+    }
+
+    void BenchDialog(PlayerEntity p, int x, int z)
+    {
+        int logs = CountItem(p, Items.Log);
+        string text = $"A circular saw on a heavy bench, its blade dark with sap. {LumberPerSaw} logs make 1 lumber.\n\nYou carry {logs} log{(logs == 1 ? "" : "s")}.";
+        int id = -(Map.Index(x, z) + 1);
+        DialogState d = new() { EntityId = id };
+        DialogMsg m = new() { NpcId = id, Title = "Saw Bench", Text = text };
+        d.Handlers.Add(() =>
+        {
+            SawLogs(p);
+            BenchDialog(p, x, z);
+        });
+        m.Options.Add("Saw all my logs");
+        d.Handlers.Add(() => CloseDialog(p));
+        m.Options.Add("Leave");
+        p.Dialog = d;
+        p.Session.Send(m);
+    }
+
+    /// <summary>Turns a player's logs into lumber (the sawyer and the outdoor saw bench share this).</summary>
+    void SawLogs(PlayerEntity p)
+    {
+        int have = CountItem(p, Items.Log);
+        int lumber = have / LumberPerSaw;
+        if (lumber == 0)
+        {
+            p.Session.Notice($"You need at least {LumberPerSaw} logs.", NoticeKind.Warning);
+            return;
+        }
+        TakeItem(p, Items.Log, lumber * LumberPerSaw);
+        AddStack(p, ItemStack.Of(Items.Lumber, lumber));
+        p.Session.Notice($"+{lumber} Lumber");
+    }
+
     void SawyerDialog(PlayerEntity p, NpcEntity n, string title)
     {
         int logs = CountItem(p, Items.Log);
@@ -212,18 +294,7 @@ public sealed partial class Instance
         {
             ("Saw all my logs", () =>
             {
-                int have = CountItem(p, Items.Log);
-                int lumber = have / LumberPerSaw;
-                if (lumber == 0)
-                {
-                    p.Session.Notice($"You need at least {LumberPerSaw} logs.", NoticeKind.Warning);
-                }
-                else
-                {
-                    TakeItem(p, Items.Log, lumber * LumberPerSaw);
-                    AddStack(p, ItemStack.Of(Items.Lumber, lumber));
-                    p.Session.Notice($"+{lumber} Lumber");
-                }
+                SawLogs(p);
                 SawyerDialog(p, n, title);
             }),
             ("Lend me an axe", () =>
@@ -391,6 +462,7 @@ public sealed partial class Instance
         "a civilian until five minutes pass without it.\n\n" +
         "Ask the sawyer for a lumberjack axe, chop trees, have logs sawn into lumber at the Sawmill, and build shelters in the wild. " +
         "Pests swarm at night, and worse things walk under a full moon.\n\n" +
-        "Wipe out every defender and boss of a faction to remove it from the realm. The last faction standing conquers the realm, " +
+        "Destroy every building of a faction and wipe out its people to remove it from the realm: with its buildings in ruins it " +
+        "cannot raise new people. Buildings are rebuilt after a while, so bring them down together. The last faction standing conquers the realm, " +
         "earns rewards, and the realm is reborn.";
 }

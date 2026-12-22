@@ -67,6 +67,21 @@ namespace HotW.Shared
         public static int OwnerFaction(byte data) { return data & 7; }
         public static bool IsPlayerPlaced(byte data) { return (data & TileDefs.PlayerPlacedBit) != 0; }
 
+        /// <summary>Trees, stumps, boulders and hedges: the wild props that remember the biome they grew in.</summary>
+        public static bool IsNaturalProp(byte block)
+        {
+            return block == BlockType.Tree || block == BlockType.Stump || block == BlockType.Boulder || block == BlockType.Hedge;
+        }
+
+        /// <summary>
+        /// The biome a natural prop grew in: the number of the faction whose land it is (1 = West Wood), kept in
+        /// the tile's data so each biome can have its own models. 0 when unknown or not a natural prop.
+        /// </summary>
+        public static int NaturalBiome(byte block, byte data)
+        {
+            return IsNaturalProp(block) && !IsPlayerPlaced(data) ? data & 7 : 0;
+        }
+
         /// <summary>Whether an entity of the given faction is blocked by this tile.</summary>
         public bool BlocksMovement(int x, int z, int faction)
         {
@@ -92,6 +107,57 @@ namespace HotW.Shared
             byte b = Block[i];
             if (b != 0 && (TileDefs.Block(b).Flags & BlockFlags.BlocksProjectiles) != 0) return true;
             return TileDefs.Ground(Ground[i]).BlocksProjectiles;
+        }
+
+        /// <summary>
+        /// The box that blocks walkers here: its middle as an offset (ox, oz) from the tile's middle, and half its
+        /// size along x and z (0.5 = the whole tile). Most boxes are centred; chain-link lies along a tile edge. Only
+        /// meaningful where BlocksMovement is true; unwalkable ground always fills the tile.
+        /// </summary>
+        public void MoveBox(int x, int z, out float ox, out float oz, out float hx, out float hz)
+        {
+            ox = oz = 0f;
+            hx = hz = 0.5f;
+            if (!InBounds(x, z)) return;
+            int i = z * Width + x;
+            if (!TileDefs.Ground(Ground[i]).Walkable) return;
+            BlockBox(Block[i], Data[i], out ox, out oz, out hx, out hz);
+        }
+
+        /// <summary>The box that stops projectiles here (see MoveBox).</summary>
+        public void ShotBox(int x, int z, out float ox, out float oz, out float hx, out float hz)
+        {
+            ox = oz = 0f;
+            hx = hz = 0.5f;
+            if (!InBounds(x, z)) return;
+            int i = z * Width + x;
+            if (TileDefs.Ground(Ground[i]).BlocksProjectiles) return;
+            BlockBox(Block[i], Data[i], out ox, out oz, out hx, out hz);
+        }
+
+        static void BlockBox(byte b, byte data, out float ox, out float oz, out float hx, out float hz)
+        {
+            ox = oz = 0f;
+            hx = hz = 0.5f;
+            if (b == 0) return;
+            BlockDef d = TileDefs.Block(b);
+            if (d.HalfX <= 0f)
+            {
+                hx = hz = d.Half;
+                return;
+            }
+            int turns = Scenery.Turns(data);
+            hx = d.HalfX;
+            hz = d.HalfZ;
+            if ((turns & 1) != 0)
+            {
+                float t = hx;
+                hx = hz;
+                hz = t;
+            }
+            float lx = 0f;
+            if (d.PairOffset != 0f) lx = Scenery.LeftColumn(data) ? d.PairOffset : -d.PairOffset;
+            if (lx != 0f || d.OffsetZ != 0f) Scenery.TurnOffset(lx, d.OffsetZ, turns, out ox, out oz);
         }
 
         public float RicochetDecay(int x, int z)

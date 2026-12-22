@@ -518,6 +518,17 @@ public sealed partial class Instance
         return true;
     }
 
+    /// <summary>Admin: takes off what is worn in an equipment slot and puts it in the bags (dropped if they are full).</summary>
+    public bool AdminUnequip(PlayerEntity p, int slot)
+    {
+        if (!InventoryLayout.IsEquip(slot) || p.Inv[slot].IsEmpty) return false;
+        ItemStack old = p.Inv[slot];
+        p.SetSlot(slot, new ItemStack());
+        AddStack(p, old);
+        OnEquipmentChanged(p, slot == InventoryLayout.Weapon);
+        return true;
+    }
+
     /// <summary>Puts as much of the stack into the inventory as fits and returns the remainder.</summary>
     public ItemStack Insert(PlayerEntity p, ItemStack s)
     {

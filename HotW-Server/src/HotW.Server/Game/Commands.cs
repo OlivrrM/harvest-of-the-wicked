@@ -65,7 +65,8 @@ public static class Commands
         "  /rep - how the factions regard you",
         "  /realm - the state of the factions",
         "  /stuck - return to your base (every 2 minutes)",
-        "  /roll - roll 1-100"
+        "  /roll - roll 1-100",
+        "  /fog on|off|reset, /fog <start> <end> [strength] - your own fog settings (kept on your computer)"
     };
 
     static readonly string[] AdminHelpLines =
@@ -73,7 +74,9 @@ public static class Commands
         "Admin commands:",
         "  /give <item> [count]",
         "  /equip <item> - wear it at once",
+        "  /unequip <weapon|armour|hat|chain> - take it off",
         "  /place <item> <dx> <dz> - put a wall, door or torch next to you",
+        "  /chop - fell the nearest tree, leaving a stump",
         "  /buildinghp <percent> - set the nearest building's health (fire below 50)",
         "  /tpb <building> - go to your faction's building (e.g. medic)",
         "  /items - list items",
@@ -91,6 +94,7 @@ public static class Commands
         "  /die - fall dead on the spot (to test death and waking up)",
         "  /settime <day|dusk|night|fullmoon|seconds>",
         "  /eliminate <faction>",
+        "  /ruin <faction> [people] - destroy all its buildings and empty its population (people: kill them all too)",
         "  /setrep <observer> <subject> <value>",
         "  /reset [winner]",
         "  /save",
@@ -257,6 +261,27 @@ public static class Commands
                 s.System($"Equipped {d.Name}.");
                 return;
             }
+            case "unequip":
+            {
+                int slot = rest.ToLowerInvariant() switch
+                {
+                    "weapon" => InventoryLayout.Weapon,
+                    "armour" or "armor" => InventoryLayout.Armour,
+                    "hat" => InventoryLayout.Hat,
+                    "chain" => InventoryLayout.Chain,
+                    _ => -1
+                };
+                if (slot < 0)
+                {
+                    s.System("Usage: /unequip weapon|armour|hat|chain");
+                    return;
+                }
+                s.System(inst.AdminUnequip(p, slot) ? "Taken off and put in your bags." : "Nothing is worn there.");
+                return;
+            }
+            case "chop":
+                if (!inst.AdminChop(p)) s.System("No tree within 8 tiles.");
+                return;
             case "buildinghp":
             {
                 if (parts.Length < 2 || !float.TryParse(parts[1], NumberStyles.Float, Inv, out float pct))
@@ -433,7 +458,8 @@ public static class Commands
                 double t;
                 switch (parts[1].ToLowerInvariant())
                 {
-                    case "day": t = cycleStart + c.CycleLength + 5; break;
+                    // Past the dawn fade (at most a minute), so the world shows in full daylight at once.
+                    case "day": t = cycleStart + c.CycleLength + 65; break;
                     case "dusk": t = cycleStart + c.DayLength - 20; break;
                     case "night": t = cycleStart + c.DayLength + 30; break;
                     case "fullmoon":
@@ -452,6 +478,11 @@ public static class Commands
                 s.System($"Time set: day {inst.Day}, {(inst.IsFullMoon ? "full moon" : inst.IsNight ? "night" : "day")}.");
                 return;
             }
+            case "ruin":
+                if (parts.Length >= 2 && int.TryParse(parts[1], out int rf) && Factions.IsPlayable(rf))
+                    s.System(inst.Ruin(rf, parts.Length >= 3 && parts[2] == "people"));
+                else s.System("Usage: /ruin <faction 1-5> [people]");
+                return;
             case "eliminate":
                 if (parts.Length >= 2 && int.TryParse(parts[1], out int ef) && Factions.IsPlayable(ef)) inst.Eliminate(ef);
                 else s.System("Usage: /eliminate <faction 1-5>");

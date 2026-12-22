@@ -792,6 +792,10 @@ namespace HotW.Shared
         public byte AliveMask;
         public int[] Population = new int[FactionId.Count];
         public bool[] BossAlive = new bool[FactionId.Count];
+        /// <summary>Buildings of each faction still standing, and how many it has. A faction is wiped out once
+        /// none stand and its population is gone.</summary>
+        public byte[] BuildingsStanding = new byte[FactionId.Count];
+        public byte[] BuildingsTotal = new byte[FactionId.Count];
 
         public override byte Type { get { return S2C.FactionState; } }
 
@@ -802,6 +806,8 @@ namespace HotW.Shared
             {
                 w.WriteInt(Population[i]);
                 w.WriteBool(BossAlive[i]);
+                w.WriteByte(BuildingsStanding[i]);
+                w.WriteByte(BuildingsTotal[i]);
             }
         }
 
@@ -812,6 +818,8 @@ namespace HotW.Shared
             {
                 Population[i] = r.ReadInt();
                 BossAlive[i] = r.ReadBool();
+                BuildingsStanding[i] = r.ReadByte();
+                BuildingsTotal[i] = r.ReadByte();
             }
         }
     }

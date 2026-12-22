@@ -113,6 +113,13 @@ public sealed class GameplayConfig
     /// <summary>The same for the dangerous full-moon creatures, which keep much further back.</summary>
     public float MoonPestBaseBuffer { get; set; } = 36f;
 
+    /// <summary>
+    /// Spawn the playable factions' people: guards, riflemen, mystics, vendors and any faction boss. Off for now,
+    /// until they have their own art; pests, the Hollow and supply caches are not affected, and an admin's /spawn
+    /// still works. While it is off no faction loses population to respawns.
+    /// </summary>
+    public bool FactionNpcs { get; set; } = false;
+
     public int FactionPopulationMax { get; set; } = 80;
     /// <summary>Seconds per point of population while the faction is under attack by players of other factions.</summary>
     public float PopulationRegenSeconds { get; set; } = 120f;

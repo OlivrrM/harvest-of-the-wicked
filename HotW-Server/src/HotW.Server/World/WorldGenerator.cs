@@ -7,23 +7,41 @@ namespace HotW.Server.World;
 /// that changed since generation need to be saved.
 ///
 /// Layout: five faction biomes arranged around the Hollow's blight at the centre. Each biome holds its
-/// faction's base (buildings joined by small paths, NPCs, boss). No roads lead between the bases: the wild is
+/// faction's base (buildings joined by small paths around an open plaza, and NPCs). No roads lead between the bases: the wild is
 /// meant to feel unknown. The strip of map to the right of the playable world (x >= MainWidth) holds the
 /// interior rooms of every enterable building; each room's exit is on the same side as the building's door.
 /// </summary>
-public static class WorldGenerator
+public static partial class WorldGenerator
 {
     /// <summary>
     /// Bump whenever the same seed would give a different world. Saved tile edits only fit the world they were
     /// made in, so an instance saved by another version drops them (see Instance.BuildWorld).
+    /// 4: trees, boulders and hedges record their biome in the tile data (TileMap.NaturalBiome).
+    /// 5: ruins and the Hollow's ring are built of RuinWall instead of StoneWall (which is now only natural rock),
+    ///    and faction plazas are paved with road, like the paths that lead to them.
+    /// 6: bushes grow in clumps, boulders gather near rock walls and sometimes lie in packs.
+    /// 7: faction bases have no keep (and so no boss); the middle of the plaza is left open for a well.
+    /// 8: villages: a small round plaza with a well, buildings packed around it, forest growing back around the
+    ///    clearing, braziers, and (for The Wicked) ritual fires, fences, posts, sheds and clutter; The Wicked's
+    ///    sawmill has an open deck with a saw bench.
+    /// 9: The Wicked live in a neighbourhood instead of a village: modelled houses (shaped footprints) spread along
+    ///    gravel streets with lawns, driveways, mailboxes, chain-link, bins, drums and the odd parked car, in a
+    ///    larger clearing; their other buildings are gone for now.
+    /// 10: The neighbourhood follows the art's street preview: one-tile streets and walks, houses two tiles apart
+    ///    behind small fenced front gardens (the only lawn), no drives, cars two tiles wide, the woods close behind.
+    /// 11: The neighbourhood is small (two houses per house model, give or take one) on a short main street and at
+    ///    most one side street (with walls, a street out to each gate); houses seldom face each other across a
+    ///    street; two or three cars, the two car models taking turns.
     /// </summary>
-    public const int Version = 3;
+    public const int Version = 11;
 
     /// <summary>Identifies the world a save was made in: the generator version and its options.</summary>
     public static int Signature(bool baseWalls) => Version * 10 + (baseWalls ? 1 : 0);
 
     public const int InteriorWidth = 128;
     const int BaseHalf = 24;
+    /// <summary>The Wicked's neighbourhood needs a bigger clearing than a village.</summary>
+    const int SuburbHalf = 40;
     const int Border = 3;
 
     const int South = 0, North = 1, West = 2, East = 3;
@@ -89,10 +107,10 @@ public static class WorldGenerator
         }
         float a0 = g.Rng.NextFloat() * MathUtil.TwoPi;
         float radius = g.Size * 0.34f;
-        float margin = BaseHalf + 16;
         for (int i = 0; i < g.Order.Length; i++)
         {
             int f = g.Order[i];
+            float margin = BaseHalfOf(f) + 16;
             float a = a0 + i * MathUtil.TwoPi / g.Order.Length + g.Rng.Range(-0.15f, 0.15f);
             float r = radius + g.Rng.Range(-g.Size * 0.025f, g.Size * 0.025f);
             g.BaseX[f] = MathF.Round(Math.Clamp(g.Cx + MathF.Cos(a) * r, margin, g.Size - margin));
@@ -152,7 +170,7 @@ public static class WorldGenerator
     {
         switch (biome)
         {
-            case FactionId.Verdant: return 0.10f;
+            case FactionId.Wicked: return 0.10f;
             case FactionId.Mirefolk: return 0.07f;
             case FactionId.Frostbound: return 0.055f;
             case FactionId.Ashborn: return 0.025f;
@@ -161,6 +179,10 @@ public static class WorldGenerator
             default: return 0.04f;
         }
     }
+
+    // Natural prop placement (see Terrain).
+    const float BoulderSlope = 0.63f, BoulderNearRock = 0.13f, BoulderPack = 0.84f, BoulderPackChance = 0.3f;
+    const float BushClump = 0.79f, BushClumpChance = 0.45f;
 
     static void Terrain(Gen g)
     {
@@ -191,11 +213,24 @@ public static class WorldGenerator
                 {
                     float h = MathUtil.Hash01(s + 61, x, z);
                     float density = TreeDensity(biome) * (0.2f + 2.4f * forest * forest);
+                    // Boulders: a few anywhere, many more on the slopes around rock walls (the rock noise just
+                    // under the wall level), and packs where a small-scale noise peaks.
+                    float nearRock = MathUtil.Clamp01((rock - BoulderSlope) / (0.73f - BoulderSlope));
+                    float pack = Noise.Fbm(s + 81, x / 3f, z / 3f, 2);
+                    float boulder = 0.003f + BoulderNearRock * nearRock * nearRock + (pack > BoulderPack ? BoulderPackChance : 0f);
+                    // Bushes grow in clumps: rarely alone, densely where their own noise peaks.
+                    float bush = 0f;
+                    if (biome == FactionId.Wicked || biome == FactionId.Mirefolk)
+                    {
+                        float clump = Noise.Fbm(s + 91, x / 3.5f, z / 3.5f, 2);
+                        bush = 0.0015f + (clump > BushClump ? BushClumpChance : 0f);
+                    }
                     if (h < density) block = BlockType.Tree;
-                    else if (h < density + 0.004f) block = BlockType.Boulder;
-                    else if ((biome == FactionId.Verdant || biome == FactionId.Mirefolk) && h < density + 0.0065f) block = BlockType.Hedge;
+                    else if (h < density + boulder) block = BlockType.Boulder;
+                    else if (h < density + boulder + bush) block = BlockType.Hedge;
                 }
-                g.Map.Set(x, z, ground, block, 0);
+                // Wild props remember their biome, so each biome can have its own trees (tree_1 is West Wood's).
+                g.Map.Set(x, z, ground, block, TileMap.IsNaturalProp(block) ? (byte)biome : (byte)0);
             }
         }
     }
@@ -209,10 +244,10 @@ public static class WorldGenerator
             int w = g.Rng.Range(6, 12), h = g.Rng.Range(6, 12);
             int x0 = g.Rng.Range(Border + 6, g.Size - w - Border - 6);
             int z0 = g.Rng.Range(Border + 6, g.Size - h - Border - 6);
-            if (NearAnyBase(g, x0 + w / 2f, z0 + h / 2f, BaseHalf + 14)) continue;
+            if (NearAnyBase(g, x0 + w / 2f, z0 + h / 2f, 14)) continue;
             if (Dist(x0 + w / 2f, z0 + h / 2f, g.Cx, g.Cz) < g.HollowRadius * 0.8f) continue;
             int roll = g.Rng.Next(100);
-            byte wall = roll < 35 ? BlockType.MetalWall : roll < 65 ? BlockType.CrackedWall : BlockType.StoneWall;
+            byte wall = roll < 35 ? BlockType.MetalWall : roll < 65 ? BlockType.CrackedWall : BlockType.RuinWall;
             for (int z = z0; z < z0 + h; z++)
             {
                 for (int x = x0; x < x0 + w; x++)
@@ -245,136 +280,14 @@ public static class WorldGenerator
 
     // ------------------------------------------------------------------ faction bases
 
-    static void BuildFactionBase(Gen g, int f)
-    {
-        int bx = (int)g.BaseX[f], bz = (int)g.BaseZ[f];
-        int x0 = bx - BaseHalf, z0 = bz - BaseHalf, x1 = bx + BaseHalf, z1 = bz + BaseHalf;
-        const int PlazaHalf = 9;
-        byte fb = (byte)f;
-        byte biomeGround = Factions.Get(f).Ground;
-        g.L.Zones.Add(new ZoneInfo { Kind = ZoneKind.FactionBase, Faction = fb, X = x0, Z = z0, W = x1 - x0 + 1, H = z1 - z0 + 1 });
-
-        if (g.BaseWalls)
-        {
-            // Clear a ring around the walls so the gates are always reachable.
-            for (int z = z0 - 4; z <= z1 + 4; z++)
-            {
-                for (int x = x0 - 4; x <= x1 + 4; x++)
-                {
-                    if (x >= x0 && x <= x1 && z >= z0 && z <= z1) continue;
-                    if (x < Border || z < Border || x >= g.Size - Border || z >= g.Size - Border) continue;
-                    byte ground = g.Map.GroundAt(x, z);
-                    if (ground == GroundType.Water) ground = biomeGround;
-                    g.Map.Set(x, z, ground, BlockType.None, 0);
-                }
-            }
-        }
-
-        for (int z = z0; z <= z1; z++)
-        {
-            for (int x = x0; x <= x1; x++)
-            {
-                bool edge = x == x0 || x == x1 || z == z0 || z == z1;
-                bool gate = Math.Abs(x - bx) <= 2 || Math.Abs(z - bz) <= 2;
-                bool plaza = Math.Abs(x - bx) <= PlazaHalf && Math.Abs(z - bz) <= PlazaHalf;
-                byte ground = plaza ? GroundType.Stone : biomeGround;
-                byte block = g.BaseWalls && edge && !gate ? BlockType.BaseWall : BlockType.None;
-                g.Map.Set(x, z, ground, block, fb);
-            }
-        }
-        Reserve(g, x0, z0, x1 - x0 + 1, z1 - z0 + 1, false);
-
-        // Lampposts light the corners of the plaza (and the gates, when there are walls).
-        List<(int X, int Z)> lamps = new()
-        {
-            (bx - PlazaHalf, bz - PlazaHalf), (bx + PlazaHalf, bz - PlazaHalf), (bx - PlazaHalf, bz + PlazaHalf), (bx + PlazaHalf, bz + PlazaHalf)
-        };
-        if (g.BaseWalls)
-        {
-            lamps.AddRange(new[] { (bx - 4, z0 + 1), (bx + 4, z0 + 1), (bx - 4, z1 - 1), (bx + 4, z1 - 1),
-                                   (x0 + 1, bz - 4), (x0 + 1, bz + 4), (x1 - 1, bz - 4), (x1 - 1, bz + 4) });
-        }
-
-        // The keep (boss) sits at the heart of the base, door facing south.
-        BuildingKind.Footprint(BuildingKind.Keep, out int keepW, out int keepH);
-        BuildingInfo keep = AddBuilding(g, f, BuildingKind.Keep, bx - 5, bz - 3, keepW, keepH, South, "Keep");
-        List<(int X, int Z, int W, int H)> placed = new() { (keep.X, keep.Z, keep.W, keep.H) };
-        List<BuildingInfo> buildings = new() { keep };
-
-        // The medic goes first, while the base is still empty: it is where revived characters wake up.
-        // Sizes come from BuildingKind.Footprint (shared with the client, whose building models fit them).
-        byte[] others =
-        {
-            BuildingKind.Medic,
-            BuildingKind.Sawmill, BuildingKind.Workshop, BuildingKind.Quartermaster,
-            BuildingKind.Hall, BuildingKind.House, BuildingKind.House
-        };
-        foreach (byte kind in others)
-        {
-            BuildingKind.Footprint(kind, out int w, out int h);
-            for (int attempt = 0; attempt < 400; attempt++)
-            {
-                int x = g.Rng.Range(x0 + 3, x1 - 2 - w);
-                int z = g.Rng.Range(z0 + 3, z1 - 2 - h);
-                // The plaza stays open (the keep is its only building).
-                if (RectsOverlap(x - 1, z - 1, w + 2, h + 2, bx - PlazaHalf, bz - PlazaHalf, PlazaHalf * 2 + 1, PlazaHalf * 2 + 1)) continue;
-                if (g.BaseWalls)
-                {
-                    if (RectsOverlap(x - 1, z - 1, w + 2, h + 2, bx - 3, z0, 7, z1 - z0 + 1)) continue; // north-south gate line
-                    if (RectsOverlap(x - 1, z - 1, w + 2, h + 2, x0, bz - 3, x1 - x0 + 1, 7)) continue; // east-west gate line
-                }
-                bool clash = false;
-                foreach (var p in placed)
-                    if (RectsOverlap(x - 3, z - 3, w + 6, h + 6, p.X, p.Z, p.W, p.H)) { clash = true; break; }
-                if (clash) continue;
-                if (RectsOverlap(x - 1, z - 1, w + 2, h + 2, x0 + 1, z0 + 1, 4, 4) || RectsOverlap(x - 1, z - 1, w + 2, h + 2, x1 - 4, z0 + 1, 4, 4) ||
-                    RectsOverlap(x - 1, z - 1, w + 2, h + 2, x0 + 1, z1 - 4, 4, 4) || RectsOverlap(x - 1, z - 1, w + 2, h + 2, x1 - 4, z1 - 4, 4, 4))
-                    continue; // keep the corners free for riflemen
-                // Doors face the plaza.
-                float cxB = x + w / 2f, czB = z + h / 2f;
-                int side = Math.Abs(cxB - bx) < Math.Abs(czB - bz) ? (czB < bz ? North : South) : (cxB < bx ? East : West);
-                BuildingInfo b = AddBuilding(g, f, kind, x, z, w, h, side, null);
-                buildings.Add(b);
-                placed.Add((x, z, w, h));
-                break;
-            }
-        }
-
-        // Small paths lead from every door to the plaza.
-        foreach (BuildingInfo b in buildings)
-        {
-            if (b == keep) continue;
-            BasePath(g, b, x0, z0, x1, z1, bx, bz, PlazaHalf, placed);
-        }
-        foreach ((int lx, int lz) in lamps)
-            if (g.Map.BlockAt(lx, lz) == BlockType.None && g.Map.GroundAt(lx, lz) != GroundType.Road) g.Map.SetBlock(lx, lz, BlockType.Lamppost, fb);
-
-        // Faction members.
-        AddSpawn(g, EntityTypes.Guard, f, bx + 3.5f, z0 + 2.5f, 2f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Guard, f, bx - 2.5f, z1 - 1.5f, 2f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Guard, f, x0 + 2.5f, bz + 3.5f, 2f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Guard, f, x1 - 1.5f, bz - 2.5f, 2f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Guard, f, bx - 7.5f, bz - 7.5f, 5f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Guard, f, bx + 8.5f, bz + 8.5f, 5f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Rifleman, f, x0 + 2.5f, z0 + 2.5f, 1.5f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Rifleman, f, x1 - 1.5f, z0 + 2.5f, 1.5f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Rifleman, f, x0 + 2.5f, z1 - 1.5f, 1.5f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Rifleman, f, x1 - 1.5f, z1 - 1.5f, 1.5f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Mystic, f, bx - 8.5f, bz + 7.5f, 4f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Mystic, f, bx + 8.5f, bz - 6.5f, 4f, SpawnCategory.Guard);
-        AddSpawn(g, EntityTypes.Mystic, f, bx + 0.5f, bz + 8.5f, 4f, SpawnCategory.Guard);
-
-        // Players of this faction appear in the plaza just south of the keep.
-        g.L.PlayerSpawnX[f] = bx + 0.5f;
-        g.L.PlayerSpawnZ[f] = bz - 6.5f;
-    }
-
     /// <summary>
     /// Lays a one-tile road from a building's door to the plaza, going around other buildings and preferring
-    /// straight runs (Dijkstra over tiles and headings, with a cost for every turn).
+    /// straight runs (Dijkstra over tiles and headings, with a cost for every turn). Every tile of the way,
+    /// including the plaza tile it ends on, goes into path.
     /// </summary>
-    static void BasePath(Gen g, BuildingInfo b, int x0, int z0, int x1, int z1, int bx, int bz, int plazaHalf,
-        List<(int X, int Z, int W, int H)> buildings)
+    static void BasePath(Gen g, int sx, int sz, int x0, int z0, int x1, int z1, Func<int, int, bool> isGoal,
+        List<(int X, int Z, int W, int H)> buildings, Func<int, int, bool> avoid, HashSet<(int, int)> path,
+        Func<int, int, int> extraCost = null, byte ground = GroundType.Road)
     {
         int w = x1 - x0 + 1, h = z1 - z0 + 1;
         bool[] blocked = new bool[w * h];
@@ -382,7 +295,7 @@ public static class WorldGenerator
             for (int z = r.Z; z < r.Z + r.H; z++)
                 for (int x = r.X; x < r.X + r.W; x++)
                     if (x >= x0 && x <= x1 && z >= z0 && z <= z1) blocked[(z - z0) * w + (x - x0)] = true;
-        if (b.OutX < x0 || b.OutX > x1 || b.OutZ < z0 || b.OutZ > z1) return;
+        if (sx < x0 || sx > x1 || sz < z0 || sz > z1) return;
 
         int[] dx = { 1, -1, 0, 0 }, dz = { 0, 0, 1, -1 };
         int states = w * h * 4;
@@ -391,7 +304,7 @@ public static class WorldGenerator
         Array.Fill(cost, int.MaxValue);
         Array.Fill(prev, -1);
         PriorityQueue<int, int> open = new();
-        int start = (b.OutZ - z0) * w + (b.OutX - x0);
+        int start = (sz - z0) * w + (sx - x0);
         for (int d = 0; d < 4; d++)
         {
             cost[start * 4 + d] = 0;
@@ -403,7 +316,7 @@ public static class WorldGenerator
             if (c != cost[st]) continue;
             int tile = st / 4, dir = st % 4;
             int tx = tile % w + x0, tz = tile / w + z0;
-            if (Math.Abs(tx - bx) <= plazaHalf && Math.Abs(tz - bz) <= plazaHalf)
+            if (isGoal(tx, tz))
             {
                 goal = st;
                 break;
@@ -413,9 +326,10 @@ public static class WorldGenerator
                 int nx = tx + dx[nd], nz = tz + dz[nd];
                 if (nx <= x0 || nz <= z0 || nx >= x1 || nz >= z1) continue;
                 int nt = (nz - z0) * w + (nx - x0);
-                if (blocked[nt]) continue;
+                if (blocked[nt] || (avoid != null && avoid(nx, nz))) continue;
                 int ns = nt * 4 + nd;
-                int nc = c + 10 + (nd == dir ? 0 : 6);
+                // Existing paths are cheaper, so routes merge into lanes instead of running side by side.
+                int nc = c + (path.Contains((nx, nz)) ? 4 : 10) + (nd == dir ? 0 : 6) + (extraCost != null ? extraCost(nx, nz) : 0);
                 if (nc >= cost[ns]) continue;
                 cost[ns] = nc;
                 prev[ns] = st;
@@ -427,25 +341,16 @@ public static class WorldGenerator
         {
             int tile = st / 4;
             int tx = tile % w + x0, tz = tile / w + z0;
-            if (g.Map.BlockAt(tx, tz) != BlockType.None && g.Map.BlockAt(tx, tz) != BlockType.Lamppost) continue;
-            if (g.Map.GroundAt(tx, tz) != GroundType.Stone || !(Math.Abs(tx - bx) <= plazaHalf && Math.Abs(tz - bz) <= plazaHalf))
-                g.Map.SetGround(tx, tz, GroundType.Road);
+            if (g.Map.BlockAt(tx, tz) != BlockType.None) continue;
+            if (isGoal(tx, tz) && g.Map.GroundAt(tx, tz) == GroundType.Road) continue;
+            g.Map.SetGround(tx, tz, ground);
+            path.Add((tx, tz));
         }
     }
 
     static BuildingInfo AddBuilding(Gen g, int faction, byte kind, int x, int z, int w, int h, int side, string name)
     {
-        BuildingInfo b = new()
-        {
-            Id = g.NextBuildingId++,
-            Faction = (byte)faction,
-            Kind = kind,
-            Name = name ?? BuildingKind.Name(kind),
-            X = x,
-            Z = z,
-            W = w,
-            H = h
-        };
+        BuildingInfo b = NewBuilding(g, faction, kind, x, z, w, h, name);
         byte data = (byte)faction;
         for (int tz = z; tz < z + h; tz++)
         {
@@ -463,6 +368,56 @@ public static class WorldGenerator
             case West: b.DoorX = x; b.DoorZ = z + h / 2; nx = -1; break;
             default: b.DoorX = x + w - 1; b.DoorZ = z + h / 2; nx = 1; break;
         }
+        FinishBuilding(g, b, nx, nz, side);
+        return b;
+    }
+
+    /// <summary>
+    /// A modelled home (HouseStyle) whose turned bounds start at (x, z), its door facing the way turns gives (south
+    /// 0, west 1, north 2, east 3). Only the tiles its shape covers are building; its open corners stay yard.
+    /// </summary>
+    static BuildingInfo AddStyledHouse(Gen g, int faction, byte style, int x, int z, int turns, string name, byte under)
+    {
+        HouseStyle.WorldSize(style, turns, out int w, out int h);
+        BuildingInfo b = NewBuilding(g, faction, BuildingKind.House, x, z, w, h, name);
+        b.Style = style;
+        byte data = (byte)faction;
+        HouseStyle.Size(style, out int mw, out int mh);
+        for (int row = 0; row < mh; row++)
+        {
+            for (int col = 0; col < mw; col++)
+            {
+                if (!HouseStyle.Solid(style, col, row)) continue;
+                HouseStyle.CellTile(style, turns, x, z, col, row, out int tx, out int tz);
+                g.Map.Set(tx, tz, under, BlockType.BuildingWall, data);
+                g.L.TileToBuilding[g.Map.Index(tx, tz)] = b;
+            }
+        }
+        HouseStyle.DoorCell(style, out int dc, out int dr);
+        HouseStyle.CellTile(style, turns, x, z, dc, dr, out b.DoorX, out b.DoorZ);
+        Scenery.TurnOffset(0f, -1f, turns, out float fx, out float fz);
+        int nx = (int)MathF.Round(fx), nz = (int)MathF.Round(fz);
+        int side = nx < 0 ? West : nx > 0 ? East : nz > 0 ? North : South;
+        FinishBuilding(g, b, nx, nz, side);
+        return b;
+    }
+
+    static BuildingInfo NewBuilding(Gen g, int faction, byte kind, int x, int z, int w, int h, string name) => new()
+    {
+        Id = g.NextBuildingId++,
+        Faction = (byte)faction,
+        Kind = kind,
+        Name = name ?? BuildingKind.Name(kind),
+        X = x,
+        Z = z,
+        W = w,
+        H = h
+    };
+
+    /// <summary>The door (already placed at DoorX, DoorZ) facing (nx, nz), hit points, the interior and its furniture.</summary>
+    static void FinishBuilding(Gen g, BuildingInfo b, int nx, int nz, int side)
+    {
+        byte data = b.Faction;
         g.Map.SetBlock(b.DoorX, b.DoorZ, BlockType.BuildingDoor, data);
         b.OutX = b.DoorX + nx;
         b.OutZ = b.DoorZ + nz;
@@ -476,7 +431,7 @@ public static class WorldGenerator
                 g.Map.Set(px, pz, ground, BlockType.None, g.Map.DataAt(px, pz));
         }
 
-        b.MaxHp = kind switch
+        b.MaxHp = b.Kind switch
         {
             BuildingKind.Keep => 9000,
             BuildingKind.Hall => 5000,
@@ -485,7 +440,7 @@ public static class WorldGenerator
         };
         b.Hp = b.MaxHp;
 
-        (int rw, int rh) = kind switch
+        (int rw, int rh) = b.Kind switch
         {
             BuildingKind.Keep => (24, 18),
             BuildingKind.Hall => (16, 12),
@@ -497,7 +452,6 @@ public static class WorldGenerator
         Room room = AllocateRoom(g, b, rw, rh, side);
         Furnish(g, b, room);
         g.L.Buildings.Add(b);
-        return b;
     }
 
     /// <summary>
@@ -695,7 +649,7 @@ public static class WorldGenerator
                     float within = sector - si;
                     bool gap = (si == 0 || si == 6) && within > 0.3f && within < 0.7f;
                     bool cracked = (si == 3 || si == 9) || (si % 2 == 1 && within > 0.35f && within < 0.65f);
-                    block = gap ? BlockType.None : cracked ? BlockType.CrackedWall : BlockType.StoneWall;
+                    block = gap ? BlockType.None : cracked ? BlockType.CrackedWall : BlockType.RuinWall;
                 }
                 else if (MathUtil.Hash01(g.Seed + 97, x, z) < 0.012f && d > 9f)
                 {
@@ -743,7 +697,7 @@ public static class WorldGenerator
             BuildingKind.Footprint(BuildingKind.House, out int w, out int h);
             int x = g.Rng.Range(Border + 8, g.Size - Border - 8 - w);
             int z = g.Rng.Range(Border + 8, g.Size - Border - 8 - h);
-            if (NearAnyBase(g, x, z, BaseHalf + 12)) continue;
+            if (NearAnyBase(g, x, z, 12)) continue;
             if (Dist(x, z, g.Cx, g.Cz) < g.HollowRadius + 8f) continue;
             bool blocked = false;
             foreach (var r in g.Reserved)
@@ -820,12 +774,19 @@ public static class WorldGenerator
 
     static void Reserve(Gen g, int x, int z, int w, int h, bool _) => g.Reserved.Add((x, z, w, h));
 
-    static bool NearAnyBase(Gen g, float x, float z, float dist)
+    /// <summary>Whether a point is within a faction base's square, grown by margin.</summary>
+    static bool NearAnyBase(Gen g, float x, float z, float margin)
     {
         for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++)
+        {
+            float dist = BaseHalfOf(f) + margin;
             if (MathF.Abs(x - g.BaseX[f]) < dist && MathF.Abs(z - g.BaseZ[f]) < dist) return true;
+        }
         return false;
     }
+
+    /// <summary>Half the side of a faction's base square (the square is 2 * half + 1 tiles across).</summary>
+    static int BaseHalfOf(int f) => f == FactionId.Wicked ? SuburbHalf : BaseHalf;
 
     static bool RectsOverlap(int ax, int az, int aw, int ah, int bx, int bz, int bw, int bh)
         => ax < bx + bw && bx < ax + aw && az < bz + bh && bz < az + ah;

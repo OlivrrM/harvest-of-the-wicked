@@ -7,8 +7,10 @@ namespace HotW.Client
     /// <summary>
     /// One billboarded SpriteRenderer per entity. Billboards rotate only around the vertical axis and are
     /// stretched by 1/cos(pitch) so they look upright through the 45 degree camera, like RotMG.
-    /// Players also show their equipment: armour shifts the hue of the clothing (through the sprite set's
-    /// clothing mask) and a hat is drawn as a child sprite at the head anchor of the current frame.
+    /// Players also show their equipment: armour colours the clothing (through the sprite set's clothing mask)
+    /// and a hat is drawn as a child sprite at the head anchor of the current frame. Art with white clothing and
+    /// an unarmoured sheet (The Wicked) shows the unarmoured sheet without armour, and armour dyes the white
+    /// clothing; other art shifts the clothing's hue.
     /// </summary>
     public sealed class EntityViews
     {
@@ -22,11 +24,18 @@ namespace HotW.Client
             /// <summary>Colour the sprites are multiplied by (biome tint for borrowed template art).</summary>
             public Color Base = Color.white;
 
-            // Armour hue (players with a masked sprite set).
+            // Armour (players with a masked sprite set).
             public MaterialPropertyBlock Block;
             public Texture BlockTexture;
             public int Armour = -1;
+            /// <summary>The set drawn while no armour is worn (white-clothing art), or null.</summary>
+            public SpriteSet Unarmoured;
+            /// <summary>No armour is worn.</summary>
+            public bool Bare = true;
+            /// <summary>Hue shift in degrees for art without an unarmoured set.</summary>
             public float Hue;
+            /// <summary>Colour the white clothing is multiplied by (rgb) and whether it is (a).</summary>
+            public Vector4 Dye = new Vector4(1f, 1f, 1f, 0f);
 
             // Hat (players).
             public int Hat = -1;
@@ -40,7 +49,7 @@ namespace HotW.Client
         /// <summary>How far hats sit in front of the head (towards the camera), in sprite units.</summary>
         const float HatDepth = 0.03f;
 
-        static int _mainTexId = -1, _maskTexId, _hueId;
+        static int _mainTexId = -1, _maskTexId, _hueId, _dyeId;
 
         readonly Transform _root;
         readonly Dictionary<int, View> _views = new Dictionary<int, View>();
@@ -56,6 +65,7 @@ namespace HotW.Client
                 _mainTexId = Shader.PropertyToID("_MainTex");
                 _maskTexId = Shader.PropertyToID("_MaskTex");
                 _hueId = Shader.PropertyToID("_Hue");
+                _dyeId = Shader.PropertyToID("_Dye");
             }
         }
 
@@ -74,7 +84,10 @@ namespace HotW.Client
                     _views[e.Id] = v;
                 }
                 CharacterAnimator.Pose pose = CharacterAnimator.Pick(v.Set, e, now, rig.Yaw, e.IsLocal && localAttackHeld);
-                Sprite s = v.Set.Get(pose.Row, pose.Direction, pose.Frame);
+                bool armourChanged = e.IsPlayer && UpdateArmour(v, e);
+                // Same layout, so the pose picks the same cell from whichever sheet is drawn.
+                SpriteSet frames = v.Bare && v.Unarmoured != null ? v.Unarmoured : v.Set;
+                Sprite s = frames.Get(pose.Row, pose.Direction, pose.Frame);
                 if (v.Sr.sprite != s) v.Sr.sprite = s;
 
                 float scale = v.Scale;
@@ -98,8 +111,8 @@ namespace HotW.Client
 
                 if (e.IsPlayer)
                 {
-                    ApplyArmour(v, e, s);
-                    ApplyHat(v, e, s, pose, tint);
+                    ApplyArmour(v, s, armourChanged);
+                    ApplyHat(v, e, frames, s, pose, tint);
                 }
             }
 
@@ -114,18 +127,35 @@ namespace HotW.Client
             }
         }
 
-        /// <summary>Armour rotates the hue of the clothing pixels: each tier its own shift, varied per faction.</summary>
-        static void ApplyArmour(View v, ClientEntity e, Sprite s)
+        /// <summary>
+        /// Works out how worn armour looks when it changes; true if it did. Each tier has its own colour, varied per
+        /// faction: a dye for white-clothing art (Balance.ArmourDye), otherwise a hue shift (Balance.ArmourHue).
+        /// </summary>
+        static bool UpdateArmour(View v, ClientEntity e)
+        {
+            if (v.Armour == e.Armour) return false;
+            v.Armour = e.Armour;
+            ItemDef a = Items.Get(e.Armour);
+            int tier = a != null && a.Category == ItemCategory.Armour ? Mathf.Max(1, a.Tier) : 0;
+            v.Bare = tier == 0;
+            v.Hue = 0f;
+            v.Dye = new Vector4(1f, 1f, 1f, 0f);
+            if (tier > 0 && v.Unarmoured != null)
+            {
+                Color c = TilePalette.FromHex(Balance.ArmourDye(e.Faction, tier));
+                v.Dye = new Vector4(c.r, c.g, c.b, 1f);
+            }
+            else if (tier > 0)
+            {
+                v.Hue = Balance.ArmourHue(e.Faction, tier);
+            }
+            return true;
+        }
+
+        /// <summary>Hands the clothing mask and the armour's colour to the sprite shader.</summary>
+        static void ApplyArmour(View v, Sprite s, bool changed)
         {
             if (v.Set.Mask == null || s == null) return;
-            bool changed = false;
-            if (v.Armour != e.Armour)
-            {
-                v.Armour = e.Armour;
-                ItemDef a = Items.Get(e.Armour);
-                v.Hue = a != null && a.Category == ItemCategory.Armour ? Balance.ArmourHue(e.Faction, a.Tier) : 0f;
-                changed = true;
-            }
             // The block also carries the sprite texture (a block replaces the renderer's own one in Unity 5).
             if (v.BlockTexture != s.texture)
             {
@@ -138,11 +168,15 @@ namespace HotW.Client
             v.Block.SetTexture(_mainTexId, s.texture);
             v.Block.SetTexture(_maskTexId, v.Set.Mask);
             v.Block.SetVector(_hueId, new Vector4(Mathf.Cos(rad), Mathf.Sin(rad), v.Hue != 0f ? 1f : 0f, 0f));
+            v.Block.SetVector(_dyeId, v.Dye);
             v.Sr.SetPropertyBlock(v.Block);
         }
 
-        /// <summary>The hat: a child sprite facing the same way as the body, placed at this frame's head anchor.</summary>
-        void ApplyHat(View v, ClientEntity e, Sprite body, CharacterAnimator.Pose pose, Color tint)
+        /// <summary>
+        /// The hat: a child sprite facing the same way as the body, placed at this frame's head anchor. Anchors come
+        /// from the main set's mask, found by cell, whichever of the two sheets (frames) the body was drawn from.
+        /// </summary>
+        void ApplyHat(View v, ClientEntity e, SpriteSet frames, Sprite body, CharacterAnimator.Pose pose, Color tint)
         {
             if (v.Hat != e.Hat)
             {
@@ -163,7 +197,7 @@ namespace HotW.Client
             if (v.HatSprites == null || v.HatSr == null) return;
             Sprite hat = v.HatSprites[Mathf.Clamp(pose.Direction, 0, 3)];
             if (v.HatSr.sprite != hat) v.HatSr.sprite = hat;
-            Vector2 anchor = v.Set.HeadAnchor(body);
+            Vector2 anchor = v.Set.HeadAnchorAt(frames.CellOf(body));
             v.HatT.localPosition = new Vector3(anchor.x, anchor.y, -HatDepth);
             if (v.HatSr.color != tint) v.HatSr.color = tint;
         }
@@ -179,6 +213,7 @@ namespace HotW.Client
             v.Sr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             v.Sr.receiveShadows = false;
             v.Set = SpriteLibrary.For(e.Def, e.Faction, out v.Base);
+            if (e.IsPlayer) v.Unarmoured = SpriteLibrary.Unarmoured(v.Set);
             float typeScale = e.Def != null ? e.Def.SpriteScale : 1f;
             v.Scale = Mathf.Max(0.05f, v.Set.Scale * typeScale);
             return v;

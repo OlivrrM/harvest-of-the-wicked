@@ -1,0 +1,5 @@
+newmtl wicked_chainlink
+Kd 1 1 1
+illum 1
+map_Kd wicked_chainlink.png
+map_d -imfchan m wicked_chainlink.png

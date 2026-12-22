@@ -282,7 +282,7 @@ namespace HotW.Shared
             Stack(Torch, "Torch", ItemCategory.Placeable, 20, 0xF0A040, "Light against the night.").PlacesBlock = BlockType.Torch;
 
             // ---- Boss uniques (only other factions can earn these)
-            Unique(Orb(ThornLash, "Thornmother's Lash", 3, 70, 90, 1.0f, 11f, 0.28f, 0x5FC040, "Unique: taken from the Thornmother."), FactionId.Verdant);
+            Unique(Orb(ThornLash, "Thornmother's Lash", 3, 70, 90, 1.0f, 11f, 0.28f, 0x5FC040, "Unique: taken from the Thornmother."), FactionId.Wicked);
             Unique(Gun(CinderCannon, "Cinder Hand-Cannon", 3, AmmoType.Heavy, 45, 60, 21f, 3f, 0.9f, 26f, 24, 0xE0602A, "Unique: pried from the Cinder Tyrant."), FactionId.Ashborn);
             Unique(Melee(RimefangBlade, "Rimefang Greatsword", 3, 24, 34, 2.0f, 0.5f, 0x9FD8F0, "Unique: shattered from the Rime Warden."), FactionId.Frostbound);
             Unique(Orb(BogEye, "Bog Matriarch's Eye", 3, 60, 80, 1.3f, 10f, 0.22f, 0x4AAA8A, "Unique: plucked from the Bog Matriarch."), FactionId.Mirefolk);

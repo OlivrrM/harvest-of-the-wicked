@@ -12,7 +12,7 @@ namespace HotW.Client
         static readonly Color[] Grounds =
         {
             new Color(0f, 0f, 0f),          // Void
-            new Color(0.30f, 0.42f, 0.24f), // Grass
+            new Color(0.44f, 0.035f, 0.03f), // Grass: West Wood's deep red
             new Color(0.40f, 0.33f, 0.24f), // Dirt
             new Color(0.70f, 0.61f, 0.42f), // Sand
             new Color(0.80f, 0.84f, 0.88f), // Snow
@@ -23,6 +23,7 @@ namespace HotW.Client
             new Color(0.48f, 0.35f, 0.24f), // Wood floor
             new Color(0.15f, 0.27f, 0.40f), // Water
             new Color(0.45f, 0.41f, 0.35f), // Road
+            new Color(0.34f, 0.055f, 0.06f), // Lawn: mown, duller than the wild grass
         };
 
         public static Color FromHex(uint c)
@@ -75,6 +76,7 @@ namespace HotW.Client
                 case GroundType.Sand: c = new Color(0.44f, 0.47f, 0.22f); break;
                 case GroundType.Blight: c = new Color(0.30f, 0.17f, 0.30f); break;
                 case GroundType.Dirt: c = new Color(0.24f, 0.33f, 0.16f); break;
+                case GroundType.Grass: c = new Color(0.1f, 0.06f, 0.06f); break; // West Wood's black pines
                 default: c = new Color(0.17f, 0.34f, 0.15f); break;
             }
             float v = 0.9f + MathUtil.Hash01(17u, x, z) * 0.2f;

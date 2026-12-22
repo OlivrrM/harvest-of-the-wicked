@@ -53,7 +53,7 @@ namespace HotW.Shared
         public const ushort Player = 1;
         public const ushort Rat = 10, Ghoul = 11, Wisp = 12, Bat = 13, Werewolf = 14, MoonWitch = 15;
         public const ushort Guard = 30, Rifleman = 31, Mystic = 32, Sawyer = 33, Carpenter = 34, Quartermaster = 35, Elder = 36;
-        public const ushort BossVerdant = 40, BossAshborn = 41, BossFrostbound = 42, BossMirefolk = 43, BossDunewalkers = 44, HollowKing = 45;
+        public const ushort BossWicked = 40, BossAshborn = 41, BossFrostbound = 42, BossMirefolk = 43, BossDunewalkers = 44, HollowKing = 45;
         public const ushort Husk = 50, HollowGunner = 51, HollowSeer = 52;
         public const ushort LootBag = 60;
         /// <summary>What an enemy leaves behind when it drops loot (players drop bags).</summary>
@@ -75,7 +75,8 @@ namespace HotW.Shared
             new[] { "Bog Rat", "Mire Ghoul", "Marsh Bat", "Marsh Wisp", "Bog Witch" },
             new[] { "Sand Rat", "Dune Ghoul", "Dust Bat", "Mirage Wisp", "Sandwolf" }
         };
-        static readonly uint[] BiomeTint = { 0xFFFFFF, 0x7FC060, 0xE07040, 0x9FD0F0, 0x60B0A0, 0xE0C070 };
+        // Biome 1 is West Wood, whose colour is red (the designer's); the others are placeholders.
+        static readonly uint[] BiomeTint = { 0xFFFFFF, 0xDC3C3C, 0xE07040, 0x9FD0F0, 0x60B0A0, 0xE0C070 };
         static readonly float[] BiomeHp = { 1f, 1f, 0.95f, 1.15f, 1.05f, 0.9f };
         static readonly float[] BiomeSpeed = { 1f, 1f, 1.05f, 0.92f, 0.97f, 1.08f };
 
@@ -145,7 +146,7 @@ namespace HotW.Shared
             Vendor(Elder, "Elder", NpcRole.Elder, RepLevel.Unsure, "elder");
 
             // Faction bosses
-            Boss(BossVerdant, "The Thornmother", FactionId.Verdant, Items.ThornmotherStaff, 2500, 3.0f);
+            Boss(BossWicked, "The Thornmother", FactionId.Wicked, Items.ThornmotherStaff, 2500, 3.0f);
             Boss(BossAshborn, "The Cinder Tyrant", FactionId.Ashborn, Items.CinderTyrantGun, 2500, 3.0f);
             Boss(BossFrostbound, "The Rime Warden", FactionId.Frostbound, Items.RimeWardenBlade, 2800, 3.4f);
             Boss(BossMirefolk, "The Bog Matriarch", FactionId.Mirefolk, Items.BogMatriarchOrb, 2500, 2.8f);

@@ -1,0 +1,202 @@
+{
+  "columns": 4,
+  "rows": 4,
+  "fps": 12,
+  "frames": 16,
+  "pivot": [
+    0.5,
+    0.07291666666666667
+  ],
+  "order": "left to right, top to bottom",
+  "placement": "HotW local coordinates, bottom pivot, upright camera-facing sprites",
+  "models": {
+    "lamppost_1": [
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0,
+          1.608,
+          0
+        ],
+        "height": 0.95,
+        "width": 0.6333333333333333,
+        "frameOffset": 0
+      }
+    ],
+    "lamppost_1_v2": [
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0,
+          1.61,
+          0
+        ],
+        "height": 1.01,
+        "width": 0.6733333333333333,
+        "frameOffset": 3
+      }
+    ],
+    "lamppost_1_v3": [
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          -0.331,
+          1.576,
+          0
+        ],
+        "height": 0.72,
+        "width": 0.48,
+        "frameOffset": 1
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.331,
+          1.576,
+          0
+        ],
+        "height": 0.72,
+        "width": 0.48,
+        "frameOffset": 8
+      }
+    ],
+    "campfire_1": [
+      {
+        "sheet": "wicked_campfire_flame.png",
+        "position": [
+          0,
+          0.337,
+          0
+        ],
+        "height": 1.48,
+        "width": 1.4799999999999998,
+        "frameOffset": 4
+      }
+    ],
+    "campfire_1_v2": [
+      {
+        "sheet": "wicked_campfire_flame.png",
+        "position": [
+          0,
+          0.334,
+          0
+        ],
+        "height": 1.27,
+        "width": 1.27,
+        "frameOffset": 10
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.6176514727141093,
+          0.279,
+          0.48933695778480907
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 0
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.5294718910458551,
+          0.341,
+          0.5836124712446832
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 3
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.4270835228958958,
+          0.403,
+          0.6622262940044218
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 6
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          -0.732779400249595,
+          0.279,
+          0.28979018370166376
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 5
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          -0.7702598851799691,
+          0.341,
+          0.1662639746984922
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 8
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          -0.7870698521300089,
+          0.403,
+          0.0382759437250855
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 11
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.11589553621462814,
+          0.279,
+          -0.7794307055059634
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 10
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.24159486475964995,
+          0.341,
+          -0.7500506125067604
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 13
+      },
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0.3608108088106142,
+          0.403,
+          -0.7005423329431494
+        ],
+        "height": 0.135,
+        "width": 0.09000000000000001,
+        "frameOffset": 0
+      }
+    ],
+    "wicked_curb_drum_fire": [
+      {
+        "sheet": "wicked_brazier_flame.png",
+        "position": [
+          0,
+          0.495,
+          0
+        ],
+        "height": 0.6,
+        "width": 0.4,
+        "frameOffset": 6
+      }
+    ]
+  }
+}

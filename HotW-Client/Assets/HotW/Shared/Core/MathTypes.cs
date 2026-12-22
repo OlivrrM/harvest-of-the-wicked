@@ -158,6 +158,41 @@ namespace HotW.Shared
             float qx = x0 + dx * t - px, qz = z0 + dz * t - pz;
             return qx * qx + qz * qz;
         }
+
+        /// <summary>The hue of a 0xRRGGBB colour in degrees (0 = red, 120 = green, 240 = blue); 0 for greys.</summary>
+        public static float HueOf(uint rgb)
+        {
+            float r = ((rgb >> 16) & 255) / 255f, g = ((rgb >> 8) & 255) / 255f, b = (rgb & 255) / 255f;
+            float max = Math.Max(r, Math.Max(g, b)), min = Math.Min(r, Math.Min(g, b));
+            float d = max - min;
+            if (d < 1e-6f) return 0f;
+            float h;
+            if (max == r) h = (g - b) / d;
+            else if (max == g) h = 2f + (b - r) / d;
+            else h = 4f + (r - g) / d;
+            h *= 60f;
+            return h < 0f ? h + 360f : h;
+        }
+
+        /// <summary>A colour from hue (degrees, any range), saturation and value (0..1), as 0xRRGGBB.</summary>
+        public static uint FromHsv(float hue, float saturation, float value)
+        {
+            float h = hue % 360f;
+            if (h < 0f) h += 360f;
+            float s = Clamp01(saturation), v = Clamp01(value);
+            float c = v * s;
+            float x = c * (1f - Math.Abs(h / 60f % 2f - 1f));
+            float m = v - c;
+            float r, g, b;
+            if (h < 60f) { r = c; g = x; b = 0f; }
+            else if (h < 120f) { r = x; g = c; b = 0f; }
+            else if (h < 180f) { r = 0f; g = c; b = x; }
+            else if (h < 240f) { r = 0f; g = x; b = c; }
+            else if (h < 300f) { r = x; g = 0f; b = c; }
+            else { r = c; g = 0f; b = x; }
+            uint ri = (uint)Math.Round((r + m) * 255f), gi = (uint)Math.Round((g + m) * 255f), bi = (uint)Math.Round((b + m) * 255f);
+            return (ri << 16) | (gi << 8) | bi;
+        }
     }
 
     /// <summary>Deterministic xorshift64* random generator; identical results on every platform.</summary>

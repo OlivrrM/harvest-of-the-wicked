@@ -12,6 +12,12 @@ namespace HotW.Client
         public static Material Effect;
         public static Material EffectAdd;
         public static Material EffectFire;
+        /// <summary>Flame sprite sheets (see FireSprites): the brazier's and the campfire's; null without the sheets.</summary>
+        public static Material FlameBrazier, FlameCampfire;
+        /// <summary>The soft halo round flames and lit windows.</summary>
+        public static Material Bloom;
+        /// <summary>The contact shadows under props (ChunkMeshBuilder.ContactShadows); null, and none drawn, without the shader.</summary>
+        public static Material ContactShadow;
         /// <summary>4 cells of 32x32: solid, soft glow, ring, hard dot. See EffectBatch.Cell*.</summary>
         public static Texture2D EffectAtlas;
         public static Texture2D Detail;
@@ -29,6 +35,16 @@ namespace HotW.Client
             EffectAdd = Make("HotW/EffectAdd", "Sprites/Default");
             EffectFire = Make("HotW/EffectFire", "Sprites/Default");
             Sprite.SetFloat("_Cutoff", 0.5f);
+            Bloom = Make("HotW/Bloom", "Sprites/Default");
+            Shader contact = Shader.Find("HotW/ContactShadow");
+            if (contact != null)
+            {
+                ContactShadow = new Material(contact);
+                ContactShadow.name = "HotW/ContactShadow";
+            }
+            else Debug.LogError("HotW: shader 'HotW/ContactShadow' not found; props have no contact shadows.");
+            FlameBrazier = Sheet("HotW/Effects/wicked_brazier_flame");
+            FlameCampfire = Sheet("HotW/Effects/wicked_campfire_flame");
 
             EffectAtlas = BuildEffectAtlas();
             Effect.mainTexture = EffectAtlas;
@@ -45,9 +61,10 @@ namespace HotW.Client
         /// <summary>The material for terrain, roofs and building models.</summary>
         public static Material ForWorld { get { return WorldArt.Enabled ? WorldTextured : World; } }
 
-        /// <summary>Neutral lighting (used in menus before a LightField exists).</summary>
+        /// <summary>Neutral lighting and no fog (used in menus before a LightField exists).</summary>
         public static void ResetLight()
         {
+            Fog.Off();
             if (_neutralLight == null)
             {
                 _neutralLight = new Texture2D(2, 2, TextureFormat.RGBA32, false);
@@ -57,6 +74,18 @@ namespace HotW.Client
             }
             Shader.SetGlobalTexture("_HotWLightTex", _neutralLight);
             Shader.SetGlobalVector("_HotWLightRect", new Vector4(0f, 0f, 0.001f, 0.001f));
+            Shader.SetGlobalVector("_HotWGrade", new Vector4(1f, 0f, 0f, 0f));
+        }
+
+        static Material Sheet(string path)
+        {
+            Texture2D t = Resources.Load<Texture2D>(path);
+            if (t == null) return null;
+            t.filterMode = FilterMode.Point;
+            t.wrapMode = TextureWrapMode.Clamp;
+            Material m = Make("HotW/FlameSprite", "Sprites/Default");
+            m.mainTexture = t;
+            return m;
         }
 
         static Material Make(string shaderName, string fallback)

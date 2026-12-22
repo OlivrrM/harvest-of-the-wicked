@@ -83,6 +83,7 @@ public sealed partial class Instance
     /// <summary>Spawns the occupant of a spawn point. Respawns of playable factions cost population.</summary>
     bool SpawnFromPoint(SpawnPoint sp, bool free)
     {
+        if (!_gp.FactionNpcs && FactionPerson(sp)) return false;
         if (sp.BuildingId >= 0)
         {
             BuildingInfo b = Layout.BuildingById(sp.BuildingId);
@@ -113,6 +114,11 @@ public sealed partial class Instance
         return SpawnNpc(sp.Type, sp.Faction, sp.X, sp.Z, sp) != null;
     }
 
+    /// <summary>One of a playable faction's people (a guard, vendor or boss), which GameplayConfig.FactionNpcs can turn off.</summary>
+    static bool FactionPerson(SpawnPoint sp) =>
+        Factions.IsPlayable(sp.Faction) &&
+        (sp.Category == SpawnCategory.Guard || sp.Category == SpawnCategory.Vendor || sp.Category == SpawnCategory.Boss);
+
     void TickRespawns()
     {
         foreach (SpawnPoint sp in Layout.Spawns)
@@ -135,6 +141,8 @@ public sealed partial class Instance
         {
             FactionRuntime fr = _factions[f];
             if (fr.Eliminated) continue;
+            // With every building in ruins there is nowhere to raise new people.
+            if (BuildingsStanding(f) == 0) continue;
             bool peaceful = Time - fr.LastAttackedAt >= _gp.PopulationPeaceSeconds;
             float seconds = peaceful ? _gp.PeacefulPopulationRegenSeconds : _gp.PopulationRegenSeconds;
             float regen = seconds > 0 ? 1f / seconds : 0f;
@@ -152,15 +160,35 @@ public sealed partial class Instance
         for (int f = 0; f < FactionId.Count; f++) m.Population[f] = (int)_factions[f].Population;
         foreach (NpcEntity n in _npcs)
             if (n.Kind == EntityKind.Boss && n.Faction >= 0 && n.Faction < FactionId.Count) m.BossAlive[n.Faction] = true;
+        foreach (BuildingInfo b in Layout.Buildings)
+        {
+            if (b.Faction >= FactionId.Count) continue;
+            if (m.BuildingsTotal[b.Faction] < 255) m.BuildingsTotal[b.Faction]++;
+            if (!b.Destroyed && m.BuildingsStanding[b.Faction] < 255) m.BuildingsStanding[b.Faction]++;
+        }
         return m;
     }
 
+    /// <summary>How many of a faction's buildings are standing (not in ruins).</summary>
+    public int BuildingsStanding(int faction)
+    {
+        int n = 0;
+        foreach (BuildingInfo b in Layout.Buildings)
+            if (b.Faction == faction && !b.Destroyed) n++;
+        return n;
+    }
+
+    /// <summary>
+    /// A faction is wiped out once all of its buildings are destroyed and its population is gone: nothing left in
+    /// its pool to raise new people and none of its people alive. Buildings rebuild after a while
+    /// (BuildingRebuildSeconds), so they have to be down at the same time.
+    /// </summary>
     void CheckEliminations()
     {
         for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++)
         {
             FactionRuntime fr = _factions[f];
-            if (fr.Eliminated || fr.Population >= 1f) continue;
+            if (fr.Eliminated || fr.Population >= 1f || BuildingsStanding(f) > 0) continue;
             bool anyAlive = false;
             foreach (NpcEntity n in _npcs)
             {
@@ -173,6 +201,24 @@ public sealed partial class Instance
             if (!anyAlive) Eliminate(f);
             if (RemainingFactions <= 1) break;
         }
+    }
+
+    /// <summary>
+    /// Admin test of the elimination rule: destroys every building of a faction and empties its population pool;
+    /// with people, also kills all of its people, which should wipe it out.
+    /// </summary>
+    public string Ruin(int f, bool people)
+    {
+        foreach (BuildingInfo b in Layout.Buildings)
+            if (b.Faction == f && !b.Destroyed) DestroyBuilding(b, null);
+        _factions[f].Population = 0;
+        _factionDirty = true;
+        if (people)
+            foreach (NpcEntity n in _npcs.Where(n => n.Faction == f && n.Alive).ToList())
+                Kill(n, null, -1);
+        _eliminationCheck = true;
+        int alive = _npcs.Count(n => n.Faction == f && n.Spawn != null && n.Alive);
+        return $"{Factions.NameOf(f)}: buildings {BuildingsStanding(f)} standing, population 0, {alive} people alive.";
     }
 
     /// <summary>Wipes a faction out: nobody may play it in this instance any more, and the rotation skips it.</summary>

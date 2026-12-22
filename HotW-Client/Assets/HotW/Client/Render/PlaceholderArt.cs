@@ -261,7 +261,7 @@ namespace HotW.Client
             l.BodyDark = Shade(fc, 0.7f);
             switch (faction)
             {
-                case FactionId.Verdant: l.Skin = C(0.78f, 0.86f, 0.62f); l.Hair = C(0.2f, 0.38f, 0.16f); break;
+                case FactionId.Wicked: l.Skin = C(0.78f, 0.86f, 0.62f); l.Hair = C(0.2f, 0.38f, 0.16f); break;
                 case FactionId.Ashborn: l.Skin = C(0.42f, 0.36f, 0.35f); l.Hair = C(0.95f, 0.45f, 0.15f); break;
                 case FactionId.Frostbound: l.Skin = C(0.82f, 0.89f, 0.96f); l.Hair = C(0.95f, 0.97f, 1f); break;
                 case FactionId.Mirefolk: l.Skin = C(0.5f, 0.66f, 0.56f); l.Hair = C(0.16f, 0.24f, 0.2f); break;

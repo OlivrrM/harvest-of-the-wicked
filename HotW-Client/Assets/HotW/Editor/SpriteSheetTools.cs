@@ -25,6 +25,9 @@ namespace HotW.EditorTools
     ///  * Clothing masks: "name_mask.png" next to a sheet, same size and layout. Red pixels are clothing,
     ///    which armour tints; in every cell one or two green pixels sit just above the top centre of the head,
     ///    where hats are drawn. Everything else black.
+    ///  * Unarmoured sheets: "player_1_unarmoured.png" next to "player_1.png", the same size and layout, is drawn
+    ///    while no armour is worn. The main sheet's clothing is then white, and armour dyes it (multiplies it by
+    ///    the armour's colour). Hats and the mask always come from the main sheet.
     ///  * Hats: "hat_melee_3.png" (the item's art key, see /items): one row of 4 square cells, Down, Up, Left,
     ///    Right, each as big as a character cell. The point that sits on the head is the middle of the cell's
     ///    width, a quarter of the way up from its bottom.
@@ -294,7 +297,28 @@ namespace HotW.EditorTools
             if (create) AssetDatabase.CreateAsset(set, setPath);
             else EditorUtility.SetDirty(set);
             AssetDatabase.SaveAssets();
-            Debug.Log("HotW: sprite set '" + set.Key + "' updated from " + path + " (" + l.Cols + "x" + l.Rows + " cells of " + l.CellW + "x" + l.CellH + ")");
+            string note = IsUnarmoured(name) ? CheckUnarmoured(path, name, l) : "";
+            Debug.Log("HotW: sprite set '" + set.Key + "' updated from " + path + " (" + l.Cols + "x" + l.Rows + " cells of " + l.CellW + "x" + l.CellH + ")" + note);
+        }
+
+        static bool IsUnarmoured(string name)
+        {
+            return name.ToLowerInvariant().EndsWith(SpriteLibrary.UnarmouredSuffix);
+        }
+
+        /// <summary>An unarmoured sheet must match its main sheet, cell for cell; warns when it can't.</summary>
+        static string CheckUnarmoured(string path, string name, Layout l)
+        {
+            string main = Path.GetDirectoryName(path).Replace('\\', '/') + "/" + name.Substring(0, name.Length - SpriteLibrary.UnarmouredSuffix.Length) + ".png";
+            int w, h;
+            if (!File.Exists(main) || !PngSize(main, out w, out h))
+            {
+                Debug.LogWarning("HotW: " + path + " is drawn while no armour is worn, but its main sheet " + main + " is missing");
+                return "";
+            }
+            if (w != l.Width || h != l.Height)
+                Debug.LogWarning("HotW: " + path + " must be the same size as " + main + " (" + w + "x" + h + ")");
+            return ", shown while no armour is worn";
         }
 
         /// <summary>Attaches name_mask.png (if present) and reads the head anchors from its green pixels.</summary>

@@ -275,7 +275,7 @@ namespace HotW.Client
                 _buildingById[b.Id] = b;
                 for (int z = b.Z; z < b.Z + b.H; z++)
                     for (int x = b.X; x < b.X + b.W; x++)
-                        _footprint[z * Map.Width + x] = b;
+                        if (b.FootprintContains(x, z)) _footprint[z * Map.Width + x] = b;
             }
         }
 
@@ -340,14 +340,14 @@ namespace HotW.Client
 
         public void MarkTileDirty(int x, int z)
         {
+            // The tile's chunk, and any chunk holding a tile within two of it: their faces, corner shading, ground
+            // edges and wall shapes may change too, and a prop's shadow reaches two tiles.
             int cs = TileMap.ChunkSize;
-            int cx = x / cs, cz = z / cs;
-            MarkChunkDirty(cx, cz);
-            // Faces and ambient occlusion of neighbouring tiles may change too.
-            if (x % cs == 0) MarkChunkDirty(cx - 1, cz);
-            if (x % cs == cs - 1) MarkChunkDirty(cx + 1, cz);
-            if (z % cs == 0) MarkChunkDirty(cx, cz - 1);
-            if (z % cs == cs - 1) MarkChunkDirty(cx, cz + 1);
+            int cx0 = (x - 2 < 0 ? 0 : x - 2) / cs, cx1 = (x + 2) / cs;
+            int cz0 = (z - 2 < 0 ? 0 : z - 2) / cs, cz1 = (z + 2) / cs;
+            for (int cz = cz0; cz <= cz1; cz++)
+                for (int cx = cx0; cx <= cx1; cx++)
+                    MarkChunkDirty(cx, cz);
         }
 
         public void MarkChunkDirty(int cx, int cz)

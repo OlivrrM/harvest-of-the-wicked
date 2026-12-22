@@ -10,6 +10,7 @@ namespace HotW.Client
     /// Anything without art gets a generated placeholder, so art can be added one entity at a time.
     /// Biome pests without their own art borrow their template creature's art ("rat" for "rat_b2"), tinted
     /// with the biome colour. Hats are sets keyed by the item's art key ("hat_orb_3") with 4 Stand sprites.
+    /// A player set can have a partner "name_unarmoured" set, shown while no armour is worn (see Unarmoured).
     /// </summary>
     public static class SpriteLibrary
     {
@@ -78,6 +79,22 @@ namespace HotW.Client
                 tint = Color.Lerp(Color.white, c, TemplateTintStrength);
             }
             return set;
+        }
+
+        /// <summary>Suffix of a player sheet drawn while no armour is worn ("player_1_unarmoured").</summary>
+        public const string UnarmouredSuffix = "_unarmoured";
+
+        /// <summary>
+        /// The set shown while a character wears no armour, or null. Player art can come as two sheets with the
+        /// same layout: the main one with white clothing, which armour dyes, and "name_unarmoured" with the
+        /// clothing's own colour (black for The Wicked).
+        /// </summary>
+        public static SpriteSet Unarmoured(SpriteSet set)
+        {
+            if (set == null || string.IsNullOrEmpty(set.Key)) return null;
+            Load();
+            SpriteSet u;
+            return _sets.TryGetValue(set.Key.ToLowerInvariant() + UnarmouredSuffix, out u) ? u : null;
         }
 
         /// <summary>The four hat sprites (Down, Up, Left, Right) for a hat item, or null when it has none.</summary>

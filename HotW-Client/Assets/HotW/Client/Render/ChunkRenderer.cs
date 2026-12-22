@@ -10,7 +10,8 @@ namespace HotW.Client
     /// Keeps the meshes of every loaded chunk up to date. Dirty chunks are rebuilt nearest first, within a small
     /// time budget per frame so streaming in a new area never causes a hitch. Chunks further than the render
     /// distance from the focus are hidden (they stay loaded and up to date, ready for when the player returns).
-    /// A chunk is usually one mesh; one full of detailed world models is split over several.
+    /// A chunk is usually one mesh; one full of detailed world models is split over several. Its props' contact
+    /// shadows are one more mesh, drawn over the ground with their own material.
     /// </summary>
     public sealed class ChunkRenderer
     {
@@ -22,6 +23,9 @@ namespace HotW.Client
             public GameObject Root;
             public readonly List<MeshFilter> Filters = new List<MeshFilter>(1);
             public readonly List<MeshRenderer> Renderers = new List<MeshRenderer>(1);
+            /// <summary>The contact shadows under its props, or null until it has had some.</summary>
+            public MeshFilter Shadows;
+            public MeshRenderer ShadowRenderer;
             public int Vertices;
         }
 
@@ -114,6 +118,7 @@ namespace HotW.Client
                 if (v == null) continue;
                 bool visible = Visible(i);
                 for (int p = 0; p < v.Renderers.Count; p++) v.Renderers[p].enabled = visible;
+                if (v.ShadowRenderer != null) v.ShadowRenderer.enabled = visible;
             }
         }
 
@@ -142,9 +147,34 @@ namespace HotW.Client
                 if (p < parts) g.ApplyTo(p, view.Filters[p].sharedMesh);
                 else view.Filters[p].sharedMesh.Clear();
             }
-            Vertices += g.VertexCount - view.Vertices;
-            view.Vertices = g.VertexCount;
+            GeometryBuffer s = _builder.ContactShadows;
+            int shadowVertices = 0;
+            if (HotWMaterials.ContactShadow != null && (s.VertexCount > 0 || view.Shadows != null))
+            {
+                if (view.Shadows == null) AddShadows(view, index);
+                s.ApplyTo(0, view.Shadows.sharedMesh);
+                shadowVertices = s.VertexCount;
+            }
+            Vertices += g.VertexCount + shadowVertices - view.Vertices;
+            view.Vertices = g.VertexCount + shadowVertices;
             Built++;
+        }
+
+        void AddShadows(ChunkView view, int index)
+        {
+            GameObject go = new GameObject("Shadows");
+            go.transform.SetParent(view.Root.transform, false);
+            MeshFilter mf = go.AddComponent<MeshFilter>();
+            MeshRenderer mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = HotWMaterials.ContactShadow;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            Mesh mesh = new Mesh();
+            mesh.name = view.Root.name + " shadows";
+            mf.sharedMesh = mesh;
+            mr.enabled = Visible(index);
+            view.Shadows = mf;
+            view.ShadowRenderer = mr;
         }
 
         void AddPart(ChunkView view, int index)
@@ -170,6 +200,7 @@ namespace HotW.Client
             {
                 if (_views[i] == null) continue;
                 for (int p = 0; p < _views[i].Filters.Count; p++) UnityEngine.Object.Destroy(_views[i].Filters[p].sharedMesh);
+                if (_views[i].Shadows != null) UnityEngine.Object.Destroy(_views[i].Shadows.sharedMesh);
             }
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
         }

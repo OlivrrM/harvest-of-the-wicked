@@ -2,6 +2,373 @@
 
 The build number goes up by one for every delivered set of changes. The game shows it at the top left of the screen, and the server prints it when it starts.
 
+## Build 25
+
+- **Slightly bigger bush shadows:** a bush's contact shadow reaches 0.06 tiles further on each side of its dense base, about 0.5 tiles across instead of 0.4 (`BushGrow` in `Client/Render/ChunkMeshBuilder.cs`). How dark it is hasn't changed.
+- **No world or protocol change:** worlds are kept, and Build 24 clients and servers still connect.
+
+**Checked:**
+- **Unity build:** no errors.
+- **In game, on a test server:** the bush shadow is a little wider than in Build 24, and other props are unchanged.
+
+## Build 24
+
+- **Bush shadows fit the bush:** a bush's contact shadow was nearly a whole tile across, because the bush's twigs splay out just above the ground and were counted as its foot. Bushes now take their shadow from their dense base only, the lowest quarter of their height, so it is about 0.4 tiles across instead of 0.9 to 1.
+  - Other props are unchanged: for curbside bags, rocks and the rest, the lowest 0.3 tiles is still the foot.
+- **No world or protocol change:** worlds are kept, and Build 23 clients and servers still connect.
+
+**Checked:**
+- **Unity build:** no errors.
+- **In game, on a test server:** bushes have a small shadow at their base, and the other props' shadows are as in Build 23.
+
+## Build 23
+
+- **Lighter contact shadows:** the dark shadows at the base of props are about a quarter lighter than in Build 22, and still much darker than before it.
+  - How dark now: cars 65%; wheelie bins, burn barrels, mailboxes and curbside bags 50%; chairs 45%; boulders and stumps 42%; bushes 38%; trees, lampposts and other props 34%; chain-link and fences 25%.
+  - A car's shadow also fades out a little sooner: 0.3 tiles past it, down from 0.34.
+  - Their shapes and how far they reach are otherwise unchanged.
+- **No world or protocol change:** worlds are kept, and Build 22 clients and servers still connect.
+
+**Checked:**
+- **Unity build:** no errors.
+- **In game, on a test server, in the same view as Builds 20 and 22:** at the base of a burn barrel the ground is 50% darker (64% in Build 22), and beside a car 64% darker (84% in Build 22). Before Build 22 it was no darker than the lawn around it.
+
+## Build 22
+
+- **Contact shadows under props:** each prop now stands in a tight, dark shadow at its base, as in the street preview (Street.png). It comes on top of the soft, round shadow props already had.
+  - The shadow takes the shape of the prop's foot (everything within 0.3 tiles of its lowest point) and turns with it: long under a car, round under a drum, a thin line under a fence.
+  - It is darkest under the foot, stays dark just past it, and fades out within about a fifth of a tile (a third under cars).
+  - How dark: cars 85%; wheelie bins, burn barrels, mailboxes and curbside bags 65%; chairs 60%; boulders and stumps 55%; bushes 50%; trees, lampposts and other props 45%.
+  - Chain-link and wooden fences get a faint line (30%), and so do the chain-link's end posts.
+  - Set per block in `ContactShadow` in `Client/Render/ChunkMeshBuilder.cs`, and drawn by the new `ContactShadow.shader`.
+- **No world or protocol change:** worlds are kept, and Build 21 clients and servers still connect.
+
+**Checked:**
+- **Unity build:** no errors.
+- **In game, on a test server, against the same view in Build 20:**
+  - By day the ground at the base of the burn barrels and bins is about 64% darker, and under the cars about 84% darker, fading out within 10 to 15 pixels. Before, it was nearly as bright as the open lawn.
+  - Chain-link shows a faint line, and trees, boulders and bushes sit on darker ground.
+  - At night the props in the burn barrels' light keep their shadows, and the halos and lit windows are unchanged.
+
+## Build 21
+
+- **Plain bloom:** the halos round flames and lit windows are a soft, smooth glow, with no rings and no grain.
+  - Their strength is unchanged: faint by day and stronger at night, and each window's halo still comes on with its window.
+  - The shader is now `Bloom.shader` (it was `BandedBloom.shader`).
+- **No world or protocol change:** worlds are kept, and Build 20 clients and servers still connect.
+
+**Checked:**
+- **Unity build:** no errors.
+- **In game, on a test server:** at night the burn barrels and lit windows have smooth halos, with no rings.
+
+## Build 20
+
+- **A smaller neighbourhood:** 5 to 7 houses, down from 12 to 26. That is two of each house model, give or take one, dealt evenly so each model appears about twice.
+  - It grows only when new house models are added (`HomesPerModel` in `WorldGenerator.Suburb.cs`).
+  - The main street is shorter, with at most one side street (when the village has walls, a street runs out to each gate). Now and then one house stands alone down a track.
+- **Houses seldom face each other:** a house goes straight across the street from another only 15% of the time. Otherwise it moves along to stand opposite a gap. In 100 test worlds there were 20 facing pairs, against 926 in Build 19.
+- **Both cars, every time:** each neighbourhood has 2 or 3 parked cars, and the red pickup and the grey sedan take turns, so both are always there.
+  - The sedan was in Build 19 too, but each car's model was picked from its position, and some neighbourhoods had only one car.
+- **A shaded edge on paths:** gravel darkens to 83% of its brightness where it fades into the lawn, grass or dirt beside it, as in the street preview (Street.png). A walk's edge is now about a fifth darker than its middle. In Build 19 the edges were slightly lighter.
+- **House lights go off by day:** windows, door glass and porch lights are dark glass by day.
+  - They come on one window at a time around dusk, from about half a minute before the clock's dusk to about 20 seconds after, and go out the same way at dawn.
+  - The panes of one window light together.
+  - Burn barrels and other fires are unchanged.
+- **Halos on the new houses' windows:** at night each lit window now has a soft, warm halo, which comes on with its window.
+  - These houses never had window halos: the game looked for windows built from their own triangles, and these models paint their windows onto the walls.
+  - A window on a wall seen edge-on (a side wall) or facing away has no halo.
+- **Banded bloom instead of grain:** the halos round flames and lit windows have no grain now. Each halo is cut into five even rings of colour, like the stepped gradients of an old renderer.
+  - Each ring is a soft step, drawn 70% of the way from the smooth glow. A burn barrel at night shows two or three faint rings, and by day they barely show.
+  - `BLOOM_RINGS` and `BLOOM_BANDING` at the top of `BandedBloom.shader` set how many rings there are and how strong they look.
+- **World generator 11:** worlds are regenerated, and terrain edits and building damage are reset. **Protocol 13:** Build 19 clients are refused.
+
+**Checked:**
+- **Generator test:** 100 worlds (two map sizes, walls on and off).
+  - No generator failures, and every house door is reachable from the spawn.
+  - Each neighbourhood has 5 to 7 houses (6.0 to 6.3 on average), with each model about twice. There were 20 facing pairs in all.
+  - Every world has 2 or 3 cars and both car models, and every car is whole. Lawn appears only in gardens.
+- **Unity build:** no errors.
+- **In game, on a test server:** the first world has 6 houses, 26 fence sections and 2 parked cars; the second has 5 houses, 21 fence sections and 3 cars.
+  - By day: the pickup in a garage apron and the sedan on the verge in one view, with the windows dark. A walk's edge measured about a fifth darker than its middle.
+  - At dusk: windows lit one by one, each window's panes together.
+  - At night: every lit window that faces the camera has its halo, and side walls have none. The burn barrels show faint rings and no grain.
+
+## Build 19
+
+- **The neighbourhood follows the art agent's street preview:**
+  - **Closer together:** houses stand 2 tiles apart, in runs of 1 to 3, with 4 to 7 tiles of woods before the next run. There are still at most 3 houses on each side of a stretch of street.
+  - **Front gardens:** each house faces the street over a verge, then 2 rows of garden up to its front. The lawn tile is only in the garden and in the open corners of the L and T houses, no longer all round each house.
+  - **Fences:** chain-link runs along the front of each garden, between the verge and the lawn. It leaves gaps for the walk and the L house's garage apron. A tile beside the walk is often missing, and now and then another. Most gardens also have fence down one or both sides: 1 or 2 tiles deep, or up to 3 beside an open corner of the house.
+  - **Props:**
+    - The mailbox stands on the verge beside the walk.
+    - Bins, sometimes with bags, sit at a front corner of the garden or in the gap beside it.
+    - Some houses have a drum, a folding chair by the walk or in a recess, and bushes against the house.
+    - Trees, rocks and bushes grow in the gaps between houses.
+    - Burn barrels (2 or 3) stand in front of gaps between houses.
+  - **Cars:** now and then one sits in an L house's garage apron, nose to the street. Sometimes one is parked along the verge across the street from a house.
+  - **Woods:** the woods close in a row or two behind the houses and a couple of rows past the far side of a street.
+  - Houses down their own track, and the houses facing a turning circle, get the same gardens.
+- **Paths 1 tile wide:** streets, walks, tracks and trails are all 1 tile wide, and there are no drives. Turning circles are smaller: rows of 3 and 5 tiles.
+  - Gravel and lawn now spread onto the ground beside them about a third as far as before. A 1-tile path looks about 1.3 tiles wide instead of about 2, and lawn stays inside its fence.
+- **Cars 2 tiles wide:** a car stands across 2 by 3 tiles, centred on the line between its two columns, as the art agent's notes ask. Its hitbox matches the body, about 1.25 tiles wide.
+- **Faction people off for now:** guards, riflemen, mystics and vendors no longer spawn in any village, until they have their own art.
+  - That includes the other factions' vendors, so there is no trading for now.
+  - Pests, the Hollow and supply caches are unchanged, and an admin's `/spawn` still works.
+  - To bring them back, set `FactionNpcs` to `true` in the `Gameplay` section of `server.json`.
+  - While they are off, a faction's population never drains, so no faction can be wiped out.
+- **World generator 10:** worlds are regenerated, and terrain edits and building damage are reset. **Protocol 12:** Build 18 clients are refused.
+
+**Checked:**
+- **Generator test:** 100 worlds (two map sizes, walls on and off). No generator failures and every house door reachable from the spawn. Lawn appears only in front gardens, every car is whole, and the only 2 by 2 gravel is in turning circles. A neighbourhood has 12 to 22 houses without walls, 23 to 26 with.
+- **In game, on a test server:**
+  - an L house and a box house side by side, by day, next to the preview;
+  - a side street, a turning circle with the house facing it, and the burn barrels at night.
+- **NPCs:** the server started with 34 NPCs, all Hollow, down from 115.
+
+## Build 18
+
+- **The Wicked's neighbourhood:** The Wicked's village is now laid out like an American suburb, built only from the art agent's new houses and props.
+  - A main street runs across the clearing, with one or two side streets off it. Each side street ends in a turning circle or a dead end, and dirt trails lead from the street ends into the woods.
+  - Houses stand on their own lawns, set back from the street, each with a gravel drive or a front walk.
+  - Houses come in runs of at most 3, with lawns that meet, then a strip of woods before the next run. One or two houses stand alone in the trees at the end of a long drive.
+  - **More spread out:** each house has 3 to 4 tiles of yard on each side and 3 to 5 in front and behind. Runs are 8 to 12 tiles of woods apart. The clearing is bigger to fit them: 40 tiles from its middle to its edge, up from 24.
+  - **Mixed houses:** the three new house models (a box, a T and an L) are mixed at random and turned to face their street. Two houses side by side are never the same model.
+  - **Kerbside clutter:** each house gets a mailbox by its drive or walk (four kinds). Some also get wheelie bins and bags, an oil drum, a lawn chair, a tree in the back yard, chain-link fencing along part of the yard, or a car (a pickup or a sedan) in the drive.
+  - **Burn barrels:** two or three stand about the streets, with animated flames and flickering light.
+  - **No functional buildings for now:** no sawmill, workshop, medic, quartermaster or hall, and no stand-ins. They come back once their art is in.
+    - Until then The Wicked have no sawyer, carpenter, quartermaster or elder.
+    - Dead Wicked wake up on the main street instead of in a medic.
+  - **Left out:** the Build 15 medieval props, as the art agent's notes ask: braziers, ritual fires, iron fences, brick posts, the barn, the shack and sedge. Other factions keep the Build 15 village layout.
+  - **Old art kept:** the Build 15 Wicked building art is still in the project, unused.
+- **Water:**
+  - Every pond and stream now has a dark mud outline along its shore, like the art agent's preview, and the water darkens a little towards its banks.
+  - The water surface plays the art agent's 16-frame animation (5 frames a second, a 3.2-second loop).
+- **New forest models:** the art agent's newest trees, stumps and bushes replace the earlier ones.
+- **Hitboxes:**
+  - Houses block only where their walls are, so the open corner of an L or T house is lawn you can walk across.
+  - Cars, bins, drums and burn barrels block walkers and shots.
+  - Mailboxes and chairs block walkers only. Bags block nothing.
+  - Chain-link blocks walkers along a thin strip at the edge of its tiles, and shots pass through it.
+- **World generator 9:** worlds are regenerated, and terrain edits and building damage are reset. **Protocol 11:** Build 17 clients are refused.
+
+**Checked in game, on a test server:**
+- The neighbourhood by day and by night: all three house models, and houses facing each of the four ways.
+- Lawns, drives, mailboxes, bins, chairs, chain-link fencing and parked cars.
+- Burn barrels burning and lighting the street at night.
+- The pond's mud outline. Two shots a second apart confirmed the water animates.
+- Teleporting onto a house's door led into its interior.
+- Walking round the houses wasn't tried in game; the hitbox shapes were checked in a code test.
+
+## Build 17
+
+- **Daylight back to Build 15's colours:** the gloomy day grade from Build 16 is switched off for now, while the village is redesigned.
+  - The grade code is still there with neutral values: saturation 1 and haze 0, under white daylight. It can be tuned again once the new models are in.
+  - The values Build 16 used are noted next to the constants in `LightField.cs`. Night is unchanged.
+- Client only.
+
+## Build 16
+
+- **Gloomy daylight:** day is now overcast instead of bright.
+  - Colours are drained to about half their saturation and sink slightly into a grey haze, under slightly dimmer, cooler light.
+  - The deep red grass becomes a muted maroon, while the black trees, rocks and walls stay readable against it.
+  - The effect fades out through dusk, so night looks as before. Flames, lit windows and glowing parts aren't affected.
+  - Characters get the same treatment, so they sit in the scene.
+  - To tune it, change `DayAmbient`, `DaySaturation`, `DayHaze` and `HazeColor` at the top of `HotW-Client/Assets/HotW/Client/Render/LightField.cs`.
+- Client only: the protocol and the world are unchanged, so Build 15 servers still work.
+
+**Checked in game:** The Wicked's village by day, next to the Build 15 shot.
+
+## Build 15
+
+- **The Wicked's village:** faction bases are now small villages in clearings deep in the woods, in place of the wide plaza.
+  - The plaza is narrow and ragged, with the well in its middle. Buildings face it closely, with short roads to their doors and dirt trails wandering off into the trees. The forest grows back in right up to the edge of the clearing, with a few trees standing inside it.
+  - The Wicked's village is dressed like a cult's hideout: braziers round the plaza and along paths, two or three ritual fires at the edge of the clearing with room to stand round them, a shuttered barn and a boarded shack, sedge by the walls, and refuse sacks.
+  - Iron fence panels and brick posts are scattered at random: never in rows, never touching each other or a wall, and only now and then a short run or a post at a panel's end.
+  - Other factions get the same village layout, without the dressing, until their art is in.
+- **The art agent's models are in the game:** the house, hall, medic and sawmill (with their short-side versions), the well, braziers, ritual fires, fences, posts, barn, shack, sedge and bin bags. The workshop and quartermaster have no models yet, so they use the house scaled up.
+- **Fire and glow:** braziers and ritual fires burn with the animated flame sprite sheets, each fire with its own phase. Flames and lit windows have a soft, grainy halo, in steps broken up by a crawling film grain. It is faint by day and stronger at night. Ritual fires light 4.5 tiles round them, and braziers and fires flicker.
+- **The sawmill deck:** The Wicked's sawmill has an open deck at its west end that you can walk onto.
+  - Its low roof fades out while you stand under it.
+  - The saw bench there works like the sawyer: walk up to it and press F (or A) to saw logs into lumber.
+- **The medic's sign** swings when you walk into it.
+- **Hitboxes:** the well, barn and shack block walkers and shots. Fences block walkers through a thin rail but not shots. Ritual fires and posts block walkers. Sedge and bin bags don't block anything.
+- **World generator 8:** worlds are regenerated, and tile edits are dropped. **Protocol 10:** Build 14 clients are refused.
+
+**Checked in game, on a test server:** the village by day and by night, with the well, flames, window glow, fences, posts, barn and shack all showing. Standing on the sawmill deck faded its roof and showed the saw bench prompt. Pressing F at the bench was not tried in game.
+
+## Build 14
+
+- **No keeps or bosses in faction bases (for now):** each base's keep and the boss inside it are gone, while the art agent works on new buildings and props. The middle of the plaza is left open: a well will stand there once its model is in. Some factions will get bosses again later, though not every faction. The Hollow's lair at the centre of the world keeps its keep and the Hollow King.
+- **New way to wipe out a faction:** destroy all of its buildings and its population: its population pool empty and none of its people alive. A faction whose buildings are all in ruins can't refill its population. Buildings are rebuilt 20 minutes after they fall (`BuildingRebuildSeconds`), so they have to be down together.
+  - Before, killing every defender and emptying the population was enough.
+  - The faction panel's tooltip now shows how many of a faction's buildings are standing. Its leader line only appears for a faction with a living boss.
+  - Admin test command: `/ruin <faction> [people]` destroys all of a faction's buildings and empties its population; with `people` it also kills all of its people.
+- **World generator 7:** saved worlds are regenerated (tile edits are dropped). **Protocol 9:** Build 13 clients are refused.
+
+**Checked in game:** the West Wood plaza without its keep. On a test server, ruining a faction's buildings alone left it standing with 13 people alive; killing those wiped it out.
+
+## Build 13
+
+- **Bushes are undergrowth:** walkers and bullets pass straight through them (the hedge block, which is drawn as a bush wherever a bush model exists). In the Mirefolk's land, which has no bush model yet, the low hedges the game shapes are walk-through too.
+- **Bushes grow in clumps:** most bushes now grow in patches of several, and only a few grow alone. There are about seven times as many as before.
+- **More rocks by rock walls, and rock packs:** boulders gather on the ground around rock walls and sometimes lie in packs of a few together. Totals for one test world:
+
+  | | Before | Now |
+  |---|---|---|
+  | Boulders | 809 | 2,676 |
+  | Within 2 tiles of a rock wall | 13% | 45% |
+  | Next to another boulder | 5% | 25% |
+  | Bushes | 194 | 1,314 |
+  | Next to another bush | 1% | 67% |
+
+  - The amounts are set by the constants above `Terrain` in `HotW-Server/src/HotW.Server/World/WorldGenerator.cs`.
+- **World generator 6:** worlds saved by an older server are regenerated, and the tile edits saved in them (chopped trees, built walls) are dropped.
+- **Protocol 8:** Build 12 clients are refused.
+
+## Build 12
+
+- **Thinner tree trunks:** a tree's hitbox is now 0.3 tiles wide, down from 0.5. Players can slip between two trees side by side or diagonal, as the models suggest. Wolves (0.9 wide) still can't. Bullets have more room too.
+  - The world generator is unchanged; tree numbers are the same as in Build 8.
+- **Protocol 7:** movement prediction must match the server, so Build 11 clients are refused.
+- **Launchers:** `HotW-Server/run-server.bat` builds the server and runs it, and there are `Start Server` and `Start Client` shortcuts in the root folder (see the README).
+
+## Build 11
+
+- **Smaller hitboxes for thin props:** a block can now block walkers and shots with a square smaller than its tile, centred on it, much like Minecraft's fences. Walls, doors and buildings still fill their tile. Box widths, in tiles:
+
+  | Block | Width |
+  |---|---|
+  | tree | 0.5 (the trunk) |
+  | boulder, bush/hedge, crate | 0.8 |
+  | table, saw bench, bed | 0.9 |
+  | pillar | 0.7 |
+  | lamppost | 0.3 |
+
+  - Bullets and aim lines pass between trees standing side by side and bounce off the trunk itself.
+  - You walk right up to a trunk. A one-tile gap in a row of trees is now 1.5 tiles wide to walk through.
+  - Two trees side by side, even diagonally, still have too narrow a gap to walk between. Forests block walkers where they did before.
+  - Monsters see past trees through the same gaps. They still path around whole tiles.
+  - The sizes are set by `Half` in `Shared/World/Tiles.cs`.
+- **Protocol 6:** movement prediction has to match the server, so Build 10 clients are refused. The world generator is unchanged.
+
+## Build 10
+
+- **Roads blend:** the gravel road now spills over the ground beside it and frays into it like the other grounds do, as in the art agent's worn mockup. Roads have a higher priority than grass and dirt, so paths and plazas spread a little past their tiles; only stone and wood floor cover a road's edge. Wood floors still keep straight edges.
+  - Set by Blend Edges on `Resources/HotW/WorldArt/Ground/road.asset`, which is now on by default for roads.
+
+**Checked in game:** the West Wood plaza and its paths by day.
+
+## Build 9
+
+- **Gravel roads:** the art agent's darker gravel `ground_road.png` replaces the cobblestones, so faction plazas and the paths to them are now worn, dark gravel. It came in the water and gravel handoff as an alternative (`Alternatives/Gravel`), with the cobblestones left as the working road, so Build 8 still used the cobblestones. Those were nearly identical to Build 7's road, which is why the change didn't show.
+  - Like every road, it keeps straight edges and repeats every 8 tiles, as the agent's notes ask. The agent's worn mockup also shows the grass fraying over the road's edges; that would mean turning edge blending on for roads.
+- The protocol and the world generator are unchanged (both version 5).
+
+**Checked in game:** the West Wood plaza and the paths from its buildings by day.
+
+## Build 8
+
+Notes from play-testing Build 7, plus the art agent's ruins, undergrowth, rock texture, water and dirt.
+
+- **Bigger trees:** tree models are drawn 1.3 times their size (the Scale setting on the `tree_1` to `tree_1_v6` assets), so canopies spread over neighbouring tiles. A tree still blocks only its own tile.
+- **Rougher rock:** rock walls carry the art agent's `stonewall.png` on their sides and tops. Their tops rise and fall more (±0.18 of a tile, up from ±0.12). Slopes on the tops are shaded about three times as strongly, so the facets show. Longer stretches of outline bend at a point pushed in or out, and the bevel can no longer turn upside down. Outline points still reach at most 0.4 of a tile in, so corners don't fold.
+- **Wall textures:** a wall the game shapes takes the texture named after it (`stonewall.png` for rock, and likewise `crackedwall`, `metalwall`, `ruinwall`, `hedge`). It repeats at 32 pixels per tile: sides take it as seen from the side they face, tops as seen from above.
+- **Ruins:** the art agent's ruin wall pieces (post, end, straight, corner, tee and cross, five variants each) build the walls of ruins and the Hollow's ring. Those walls are a new block, **Ruin Wall**, which plays exactly like the rock wall did. Rock walls now only make natural rock: outcrops and the edge of the world. Cracked and metal ruins use the agent's pieces for those walls too.
+- **Undergrowth:** West Wood's boulders and bushes use the art agent's models (three variants each). Hedges only grow wild, one tile here and there, so a hedge is now drawn as a bush wherever a bush model exists. In the Mirefolk's biome, which has no bush yet, hedges keep the shape the game makes.
+- **One floor for the bases:** each faction's plaza is now paved with road, the same `ground_road.png` as the paths leading to it (it used to be stone). The art agent's updated road texture is in.
+  - Paths often reach the plaza at a corner, where a lamppost stood. Such a lamppost now moves one tile into the plaza instead of blocking the path.
+- **New ground textures:** the art agent's water, the browner dirt and the ruins' stone floor. Dirt and stone look the same in every biome. Stone is used for ruin floors, keep interiors and the rocky ground of factions 2 and 3.
+- **Ground that blends:** where one ground spills over another, it no longer stops at a ragged line. It thins out in clumps over most of a tile, with its bright details (grass blades, pebbles, cobbles) lasting longest. The game works out each texture's bright details by itself, so nothing extra is needed from the art.
+  - Within a few pixels of its own tiles a spilling ground is always whole, so tile edges never show as straight lines.
+  - Shores are the exception: on water, which you can't walk on, the land keeps a short, crisp edge close to the real tile edge.
+- **Shadows under props:** trees, boulders, bushes, pillars, crates, tables, saw benches, beds, stumps, lampposts, rubble and torches darken the ground around them with a soft, round shadow, like ambient occlusion. A tree's shadow reaches 1.5 tiles, past its canopy, so the ground near the trunk is about a third darker. Where shadows overlap, the ground never drops below half its light.
+- **Fog:** black fog fills the distance outdoors. It is clear for 7 tiles around you and reaches its thickest (85%) at 17 tiles. Height counts as nearness, so tree tops and walls stand out of it a little, and lamps and flames shine through it. There is no fog indoors.
+  - Type `/fog` to see the settings, `/fog off`, `/fog on` or `/fog reset` to change them, or `/fog <start> <end> [strength]` to try your own (start and end in tiles from you, strength 0 to 1).
+  - The settings are kept on your computer and never sent to the server.
+- A changed tile now redraws every chunk within two tiles of it, since prop shadows reach that far.
+- The protocol is now version 5: block 23 (Ruin Wall) is new, which Build 7 clients can't draw. The world generator is now version 5 (ruin walls, road plazas and lamppost positions), so a realm saved by an earlier build drops its terrain edits and building damage once, with a warning from the server.
+
+**Checked in game:** West Wood by day, with and without fog, and at night with fog. Also a rock outcrop by water, a big rock mass, a ruin of the new ruin walls by the West Wood lake, bushes and boulders, the West Wood plaza by day and at night with its lampposts lit, and the keep interior (no fog). The fade between grounds was also compared at actual size against Build 7's edge in a model of the shader using the real textures. Under a tree, ground near the trunk measures 33% darker than open grass, against 22% in the first try.
+
+**Choices to review**
+- **Fog defaults:** clear to 7 tiles, thickest at 17, strength 0.85. Experiment with `/fog`; if you settle on other numbers, the defaults are at the top of `Client/Render/Fog.cs`.
+- **Bushes are hedges:** a bush is a wild hedge tile, so it still blocks movement as hedges did. West Wood has about 110 of them, mostly alone among the trees.
+- **Shadow strength:** trees darken the ground under them by up to 38%, boulders 36%, bushes 34%, and small props less. The numbers are in `PropShadow` in `ChunkMeshBuilder.cs`.
+- **How wide the blend is:** the fade reaches up to 0.45 of a tile either side of the edge, and the edge sits a little deeper into the lower ground than in Build 7 (0.25 to 0.65 of a tile in, not 0.05 to 0.5). The numbers are `BlendSoftness` and `BlendRelief` in `WorldArt.cs`.
+- **Stone floor:** the ruins' `ground_stone.png` now covers all stone ground, including keep interiors and the rocky patches of factions 2 and 3, which may want their own textures later.
+- **Tree size:** 1.3 is set on each tree asset, so the art agent can change it per model in the Inspector.
+
+## Build 7
+
+The world no longer looks like tiles: grounds blend into each other and generated walls have bevelled, uneven shapes. Also the art agent's player v07 and West Wood ground v01.
+
+- **The Wicked v07:** the two right-facing melee frames are redrawn, in the white sheet, its mask and the black unarmoured sheet. Every other frame is unchanged.
+- **West Wood ground:** the art agent's grass and road textures (256 × 256, each repeating every 8 tiles). One road texture serves every biome, and roads keep straight edges, as the agent asked.
+- **Grass matches the reference:** daylight is now neutral, no longer cool and dimmed (about 0.8), and trees no longer darken the ground under them. By day the grass on screen measures (102, 7.5, 13), the same as the agent's texture and the floor of the Trees preview. That preview's darker corners are a vignette in the preview itself, so the game doesn't copy them.
+- **`/settime day`** now jumps past the minute-long dawn fade, straight to full daylight.
+- **Blended ground:** every ground now has a texture: the art agent's, or a plain one the game makes in the old placeholder colour (flagstones, cobbles, planks, rippled water, mottled earth). Where grounds meet, the higher-priority ground spills over the other with a ragged edge, so dirt patches, shores and stone floors are no longer squares.
+  - Water is level with the land, no longer sunk with banks; the land's ragged edge runs over it.
+  - Stone now blends too: ruin floors, plazas and the rocky patches of factions 2 and 3. Roads and wood floors keep straight edges on every side.
+  - Ground surrounded on every corner by another disappears under it, so no specks are left. Water always keeps some of its middle, so a one-tile pond still shows.
+- **Generated walls:** rock, cracked and metal walls are no longer cubes. Rock walls make the outcrops, the edge of the world, some ruins and the Hollow's ring; cracked walls stand in ruins and the Hollow's ring; metal walls stand in ruins and as the two blocks inside each keep.
+  - Neighbouring wall tiles join into one mass with leaning sides, a bevel around the top, cut outer corners, filled inner corners and an outline that wanders a little off the tile grid.
+  - Rock is the roughest: each side breaks at a ledge part way up, and big masses swell into low humps in the middle. Edges keep the old height, so walls hide no more of what's behind them.
+  - Cracked walls are worn masonry with cracks, and metal walls are clean. Both have corners cut straight across, like bevelled blocks.
+  - Hedges without a model are shaped the same way, low and rounded.
+  - Built walls (base walls, buildings, interiors, lumber walls and doors) are unchanged, and collision is still per whole tile.
+- A changed tile now redraws every chunk around it, so wall shapes and ground edges stay joined across chunk borders.
+- The protocol stays at version 4 and the world generator is unchanged.
+
+**Checked in game:** West Wood by day and night (grass colour measured against the reference); a rock outcrop by water, a big rock mass and the edge of the world; a metal ruin, a cracked ruin and the West Wood base's plaza and roads; melee swings both ways with and without armour.
+
+**Choices to review**
+- **Brighter days:** neutral daylight brightens everything by day, placeholders included. Nights are unchanged.
+- **Wall colours:** rock is still the placeholder light grey, metal blue-grey, and West Wood's hedges take its near-black leaf colour. The grey rock stands out against the dark red grass, and the art agent can't change it yet. Say if walls should get textures (the game needs a small addition first) or a colour per biome.
+- **How rough:**
+  - Rock wanders up to 0.12 tile off the grid, cuts corners by 0.2 and has ledges of ±0.08.
+  - Humps rise up to 0.3 tile, and only inside masses.
+  - That's well short of the Realm of the Mad God example. The numbers are in `WallStyle` in `ChunkMeshBuilder.Walls.cs`.
+- **Stone over grass:** stone has the higher priority, so ruin floors and plazas spill over the grass at their edges. If grass should overgrow the paving instead, stone's priority can go below grass's.
+
+## Build 6
+
+The Wicked's armour-ready art and their home, West Wood, from the art agent's handoff (player v05 and West Wood props v01).
+
+- **Armour on The Wicked:** faction 1's art is now two sheets with the same v03 poses.
+  - `player_1.png` has white clothing, which worn armour dyes. Each tier has its own colour: the faction's red turned by that tier's hue shift (the same shifts as before), at 75% saturation and 55% brightness. Tier 1 is rust, tier 2 wine, tier 5 ochre and tier 10 violet.
+  - `player_1_unarmoured.png` is the original black sheet. It shows whenever no armour is worn, so an unarmoured Wicked looks black, not white.
+  - Eyes, hands, weapons and effects are never coloured. Hats sit on the new mask's anchors on both sheets.
+  - Other factions keep the hue shift on their placeholder art. Any player art can switch to white clothing by adding an `_unarmoured` sheet.
+- **Faction 1 is The Wicked of West Wood**, replacing the placeholder names The Verdant Kin, Sylvan and Gloomwood Forest. Its colour is red (#C8191F), used for its UI labels, the faction-coloured parts of its buildings and the base of its armour colours. West Wood creatures that borrow another creature's art are tinted red (#DC3C3C).
+- **West Wood:** the grass is deep red, matched to the designer's reference. The trees are the art agent's three living pines and three dead pines, picked at random per tile, and a chopped tree leaves the new stump.
+  - Trees, stumps, boulders and hedges now remember the biome they grew in, so West Wood's models apply across the whole biome, including its dirt patches (about 1 tree in 6). The art agent's `tree_grass` files are renamed `tree_1` to `tree_1_v6` and `stump_1`.
+  - A stump keeps its tree's biome and regrows into a West Wood tree.
+- **Admin test commands:** `/unequip armour` (or `weapon`, `hat`, `chain`) and `/chop`, which fells the nearest tree.
+- The world generator is now version 4. A realm saved by an earlier build drops its terrain edits and building damage once, with a warning from the server. The protocol stays at version 4.
+
+**Checked in game:** five Wicked side by side by day and by night (no armour, and tiers 1, 2, 5 and 10); fighting West Wood rats; hats on black and dyed cloaks; chopping and regrowth.
+
+**Choices to review**
+- **Armour colours:** none were chosen yet, so each tier turns a little further from the faction's red, alternating towards orange and towards purple. `ArmourDyeSaturation` and `ArmourDyeBrightness` in `Balance.cs` set how strong they are, and a list of colours per tier could replace the rule.
+- **Reds:** #C8191F for the faction and #DC3C3C for creatures are brighter than the grass, so labels stay readable on the dark UI. The grass is (0.44, 0.035, 0.03) before lighting.
+- **Race:** the character screen shows "Wicked of the West Wood". The design gives the race no name, so this reuses the faction's.
+- **Placeholders in West Wood:** green hedges, grey boulders and rock walls, and water still appear there. Say if West Wood shouldn't have some of them.
+- **Living and dead trees:** about half and half, since all six tree models are equally likely.
+
+## Build 5
+
+Gameplay notes from play-testing Build 4.
+
+- **Faster weapon stats:** Invocation, Finesse and Deadeye train twice as fast. Each point now takes 20 + 10 × the current stat in damage, down from 40 + 20 ×. Reaching 10 Finesse (tier 2 melee) takes about 630 damage instead of about 1,260.
+- **Dash needs a click each time:** holding right click no longer repeats the melee dash; release and press again. Enemy AI dashes are unchanged.
+- **Slower Finesse after a dash:** for 3 seconds after each dash, Finesse refills at a fifth of its usual speed.
+- **Cooldown bars:** small bars under your character show cooldowns while they run: the weapon (pale), the dash (blue) and the chain ability (gold). Weapons with cooldowns under 0.3 s get no bar, so it doesn't flicker on fast guns.
+- The network protocol is now version 4, so Build 5 clients and servers only connect to each other.
+
+**Choices to review**
+- "At least 2× faster" is exactly 2× for now. If tier 2 still comes too late, the numbers are in `Balance.ProficiencyToNext`.
+- "Much slower after dashing" is 3 seconds at 20% speed (`FinesseDashRecovery`, `FinesseRegenAfterDash` in `Balance.cs`).
+
 ## Build 4
 
 Faction 1 now uses the pre-rendered player art for The Wicked. The sheet has two 64 × 64 frames for each of seven actions in four directions. Both dash frames show the blade. The firing frame adds a muzzle flash, and the orb release has a bright core and a red trail.

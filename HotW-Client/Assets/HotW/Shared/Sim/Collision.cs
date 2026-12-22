@@ -3,7 +3,8 @@ using System;
 namespace HotW.Shared
 {
     /// <summary>
-    /// Axis separated box-vs-tile collision. Entities only ever collide with tiles (never with each other),
+    /// Axis separated box-vs-tile collision, against each tile's hitbox (the whole tile, or a smaller centred
+    /// square for thin props). Entities only ever collide with tiles (never with each other),
     /// which keeps movement cheap, deterministic and easy to predict on the client.
     /// </summary>
     public static class Collision
@@ -24,89 +25,130 @@ namespace HotW.Shared
                 if (sx != 0f)
                 {
                     float nx = x + sx;
-                    if (ResolveX(map, ref nx, z, sx, radius, faction)) blocked = true;
+                    if (ResolveX(map, x, ref nx, z, sx, radius, faction)) blocked = true;
                     x = nx;
                 }
                 if (sz != 0f)
                 {
                     float nz = z + sz;
-                    if (ResolveZ(map, x, ref nz, sz, radius, faction)) blocked = true;
+                    if (ResolveZ(map, x, z, ref nz, sz, radius, faction)) blocked = true;
                     z = nz;
                 }
             }
             return blocked;
         }
 
-        static bool ResolveX(TileMap map, ref float nx, float z, float dir, float r, int faction)
+        // Each blocking tile blocks with a box inside it (TileMap.MoveBox: 0.5 is the whole tile, less for thin
+        // props like trees; chain-link's box lies along the tile's edge). A box only stops the mover when its leading edge crosses the box's face
+        // during this step, so a mover that somehow starts inside a box can still walk out of it.
+
+        static bool ResolveX(TileMap map, float ox, ref float nx, float z, float dir, float r, int faction)
         {
             int z0 = MathUtil.FloorToInt(z - r + Eps);
             int z1 = MathUtil.FloorToInt(z + r - Eps);
+            bool hit = false;
             if (dir > 0f)
             {
-                int tx = MathUtil.FloorToInt(nx + r);
-                for (int tz = z0; tz <= z1; tz++)
-                {
-                    if (map.BlocksMovement(tx, tz, faction))
+                float best = nx;
+                int tx1 = MathUtil.FloorToInt(nx + r);
+                for (int tx = MathUtil.FloorToInt(ox + r); tx <= tx1; tx++)
+                    for (int tz = z0; tz <= z1; tz++)
                     {
-                        nx = tx - r - Eps;
-                        return true;
+                        if (!map.BlocksMovement(tx, tz, faction)) continue;
+                        float bx, bz, h, hz;
+                        map.MoveBox(tx, tz, out bx, out bz, out h, out hz);
+                        float cz = tz + 0.5f + bz;
+                        if (z + r <= cz - hz + Eps || z - r >= cz + hz - Eps) continue;
+                        float face = tx + 0.5f + bx - h;
+                        if (ox + r > face + Eps || nx + r <= face) continue;
+                        if (face - r - Eps < best) best = face - r - Eps;
+                        hit = true;
                     }
-                }
+                nx = best;
             }
             else
             {
-                int tx = MathUtil.FloorToInt(nx - r);
-                for (int tz = z0; tz <= z1; tz++)
-                {
-                    if (map.BlocksMovement(tx, tz, faction))
+                float best = nx;
+                int tx0 = MathUtil.FloorToInt(nx - r);
+                for (int tx = MathUtil.FloorToInt(ox - r); tx >= tx0; tx--)
+                    for (int tz = z0; tz <= z1; tz++)
                     {
-                        nx = tx + 1 + r + Eps;
-                        return true;
+                        if (!map.BlocksMovement(tx, tz, faction)) continue;
+                        float bx, bz, h, hz;
+                        map.MoveBox(tx, tz, out bx, out bz, out h, out hz);
+                        float cz = tz + 0.5f + bz;
+                        if (z + r <= cz - hz + Eps || z - r >= cz + hz - Eps) continue;
+                        float face = tx + 0.5f + bx + h;
+                        if (ox - r < face - Eps || nx - r >= face) continue;
+                        if (face + r + Eps > best) best = face + r + Eps;
+                        hit = true;
                     }
-                }
+                nx = best;
             }
-            return false;
+            return hit;
         }
 
-        static bool ResolveZ(TileMap map, float x, ref float nz, float dir, float r, int faction)
+        static bool ResolveZ(TileMap map, float x, float oz, ref float nz, float dir, float r, int faction)
         {
             int x0 = MathUtil.FloorToInt(x - r + Eps);
             int x1 = MathUtil.FloorToInt(x + r - Eps);
+            bool hit = false;
             if (dir > 0f)
             {
-                int tz = MathUtil.FloorToInt(nz + r);
-                for (int tx = x0; tx <= x1; tx++)
-                {
-                    if (map.BlocksMovement(tx, tz, faction))
+                float best = nz;
+                int tz1 = MathUtil.FloorToInt(nz + r);
+                for (int tz = MathUtil.FloorToInt(oz + r); tz <= tz1; tz++)
+                    for (int tx = x0; tx <= x1; tx++)
                     {
-                        nz = tz - r - Eps;
-                        return true;
+                        if (!map.BlocksMovement(tx, tz, faction)) continue;
+                        float bx, bz, hx, h;
+                        map.MoveBox(tx, tz, out bx, out bz, out hx, out h);
+                        float cx = tx + 0.5f + bx;
+                        if (x + r <= cx - hx + Eps || x - r >= cx + hx - Eps) continue;
+                        float face = tz + 0.5f + bz - h;
+                        if (oz + r > face + Eps || nz + r <= face) continue;
+                        if (face - r - Eps < best) best = face - r - Eps;
+                        hit = true;
                     }
-                }
+                nz = best;
             }
             else
             {
-                int tz = MathUtil.FloorToInt(nz - r);
-                for (int tx = x0; tx <= x1; tx++)
-                {
-                    if (map.BlocksMovement(tx, tz, faction))
+                float best = nz;
+                int tz0 = MathUtil.FloorToInt(nz - r);
+                for (int tz = MathUtil.FloorToInt(oz - r); tz >= tz0; tz--)
+                    for (int tx = x0; tx <= x1; tx++)
                     {
-                        nz = tz + 1 + r + Eps;
-                        return true;
+                        if (!map.BlocksMovement(tx, tz, faction)) continue;
+                        float bx, bz, hx, h;
+                        map.MoveBox(tx, tz, out bx, out bz, out hx, out h);
+                        float cx = tx + 0.5f + bx;
+                        if (x + r <= cx - hx + Eps || x - r >= cx + hx - Eps) continue;
+                        float face = tz + 0.5f + bz + h;
+                        if (oz - r < face - Eps || nz - r >= face) continue;
+                        if (face + r + Eps > best) best = face + r + Eps;
+                        hit = true;
                     }
-                }
+                nz = best;
             }
-            return false;
+            return hit;
         }
 
-        /// <summary>Whether an entity box at (x, z) overlaps any tile that blocks it.</summary>
+        /// <summary>Whether an entity box at (x, z) overlaps any tile hitbox that blocks it.</summary>
         public static bool Overlaps(TileMap map, float x, float z, float r, int faction)
         {
             int x0 = MathUtil.FloorToInt(x - r + Eps), x1 = MathUtil.FloorToInt(x + r - Eps);
             int z0 = MathUtil.FloorToInt(z - r + Eps), z1 = MathUtil.FloorToInt(z + r - Eps);
             for (int tz = z0; tz <= z1; tz++)
                 for (int tx = x0; tx <= x1; tx++)
-                    if (map.BlocksMovement(tx, tz, faction)) return true;
+                {
+                    if (!map.BlocksMovement(tx, tz, faction)) continue;
+                    float bx, bz, hx, hz;
+                    map.MoveBox(tx, tz, out bx, out bz, out hx, out hz);
+                    float cx = tx + 0.5f + bx, cz = tz + 0.5f + bz;
+                    if (x + r > cx - hx + Eps && x - r < cx + hx - Eps && z + r > cz - hz + Eps && z - r < cz + hz - Eps)
+                        return true;
+                }
             return false;
         }
 

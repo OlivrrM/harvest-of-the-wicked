@@ -1,0 +1,4 @@
+newmtl wicked_curb
+Kd 1 1 1
+illum 1
+map_Kd wicked_curb.png

@@ -115,6 +115,7 @@ namespace HotW.Client
             foreach (ClientEntity e in w.Entities.Values)
             {
                 if (e.Dying || !V.Light.IsVisible(e.X, e.Z)) continue;
+                if (e.IsLocal) CooldownBars(e);
                 float scale = e.Def != null ? e.Def.SpriteScale : 1f;
                 float top = scale * CameraRig.BillboardStretch * 0.95f + 0.15f;
                 bool vis;
@@ -139,6 +140,48 @@ namespace HotW.Client
                 }
             }
             BuildingHealth();
+        }
+
+        /// <summary>Cooldowns shorter than this (fast weapons) get no bar, so it does not flicker on every attack.</summary>
+        const float MinShownCooldown = 0.3f;
+        float _attackCdPrev, _attackCdMax, _dashCdPrev, _dashCdMax;
+
+        /// <summary>
+        /// Small bars under the local character while its weapon, melee dash or chain ability is cooling down:
+        /// each bar starts full and empties as the cooldown runs out.
+        /// </summary>
+        void CooldownBars(ClientEntity e)
+        {
+            LocalPlayer lp = V.Local;
+            if (!lp.Initialized) return;
+            float attack = TrackCooldown(lp.State.AttackCooldown, ref _attackCdPrev, ref _attackCdMax);
+            float dash = TrackCooldown(lp.State.DashCooldown, ref _dashCdPrev, ref _dashCdMax);
+            float ability = lp.AbilityCooldown > 0f ? Mathf.Clamp01(lp.AbilityCooldownLeft / lp.AbilityCooldown) : 0f;
+            bool vis;
+            Vector2 p = ToGui(new Vector3(e.X, 0f, e.Z), out vis);
+            if (!vis || p.y > GameBottom || p.y < 0f) return;
+            const float bw = 36f, bh = 4f;
+            float y = p.y + 4f;
+            if (attack > 0f && _attackCdMax >= MinShownCooldown)
+            {
+                UI.Bar(new Rect(p.x - bw * 0.5f, y, bw, bh), attack, new Color(0.95f, 0.88f, 0.7f), null);
+                y += bh + 2f;
+            }
+            if (dash > 0f)
+            {
+                UI.Bar(new Rect(p.x - bw * 0.5f, y, bw, bh), dash, new Color(0.55f, 0.8f, 1f), null);
+                y += bh + 2f;
+            }
+            if (ability > 0f)
+                UI.Bar(new Rect(p.x - bw * 0.5f, y, bw, bh), ability, new Color(1f, 0.8f, 0.3f), null);
+        }
+
+        /// <summary>Fraction of a cooldown left; a rise in the remaining time means a new cooldown started.</summary>
+        static float TrackCooldown(float left, ref float prev, ref float total)
+        {
+            if (left > prev + 0.0001f) total = left;
+            prev = left;
+            return left > 0f && total > 0f ? Mathf.Clamp01(left / total) : 0f;
         }
 
         /// <summary>
@@ -211,7 +254,12 @@ namespace HotW.Client
         void Prompts()
         {
             float y = GameBottom - 70f;
-            if (V.InteractTargetId != 0)
+            if (V.InteractTargetId == WorldView.BenchTarget)
+            {
+                UI.ShadowLabel(new Rect(0, y, UI.Width, 22f), "[F / A] Use the saw bench", new Color(1f, 0.92f, 0.6f), UI.Shadowed);
+                y -= 22f;
+            }
+            else if (V.InteractTargetId != 0)
             {
                 ClientEntity t = V.World.Find(V.InteractTargetId);
                 if (t != null)
@@ -721,9 +769,14 @@ namespace HotW.Client
                 string rep = f == w.MyFaction ? "you" : ReputationTable.LevelName(w.Rep.Level(f, w.MyFaction));
                 GUI.Label(new Rect(fx + 4, fy + 18, 54, 16), UI.Colored(rep, RepColor(f == w.MyFaction ? RepLevel.Friendly : w.Rep.Level(f, w.MyFaction))), UI.LabelSmall);
                 if (new Rect(fx, fy, 58, 34).Contains(Event.current.mousePosition))
-                    Tooltip(Factions.NameOf(f) + (alive ? "" : " (eliminated)") + "\nPopulation: " + (w.FactionState != null ? w.FactionState.Population[f].ToString() : "?") +
-                            "\nLeader: " + (w.FactionState != null && w.FactionState.BossAlive[f] ? "alive (*)" : "slain") +
+                {
+                    FactionStateMsg fs = w.FactionState;
+                    // Only factions with a boss show a leader line (not every faction has one).
+                    Tooltip(Factions.NameOf(f) + (alive ? "" : " (eliminated)") + "\nPopulation: " + (fs != null ? fs.Population[f].ToString() : "?") +
+                            "\nBuildings standing: " + (fs != null ? fs.BuildingsStanding[f] + " / " + fs.BuildingsTotal[f] : "?") +
+                            (fs != null && fs.BossAlive[f] ? "\nLeader: alive (*)" : "") +
                             "\nTheir view of you: " + w.Rep.Get(f, w.MyFaction), Event.current.mousePosition);
+                }
             }
 
             StatsMsg st = w.Stats;
@@ -809,14 +862,14 @@ namespace HotW.Client
                 "WASD - move (relative to the camera)\n" +
                 "Q / E - rotate the camera   X - reset it   Mouse wheel - zoom\n" +
                 "Hold left / right click - face the mouse and attack\n" +
-                "   Melee: left swipes, right dashes (tier 2+, spends Finesse)\n" +
+                "   Melee: left swipes, each right click dashes (tier 2+, spends Finesse)\n" +
                 "   Firearm: left fires within the arc, right aims (the arc narrows)\n" +
                 "   Orb: left fires slowing bolts, hold right to cast (spends Invocation)\n" +
                 "V - pistol whip (stuns; also left click when out of ammo)\n" +
                 "Space - chain ability      B - show all bags and belts\n" +
                 "F - talk / open loot      1-9 - use slot (equip, load ammo, build)\n" +
                 "Enter or / - chat (/help lists commands)      Esc - menu\n" +
-                "F3 - debug values      H - this help\n\n" +
+                "F3 - debug values      H - this help      /fog - fog settings\n\n" +
                 "Controller: left stick moves, right stick aims, RT / LT attack, X whip,\n" +
                 "Y ability, LB / RB rotate, right stick click resets the camera,\n" +
                 "A interacts, B cancels, Back shows all bags.", UI.LabelSmall);

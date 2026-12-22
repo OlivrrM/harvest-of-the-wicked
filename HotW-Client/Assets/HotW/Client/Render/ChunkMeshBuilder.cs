@@ -7,18 +7,24 @@ namespace HotW.Client
     /// <summary>
     /// Turns one 16x16 chunk of the tile grid into mesh geometry (world coordinates).
     ///
-    /// Placeholder art: ground tiles become flat vertex-coloured quads with corner shading next to walls; walls
-    /// become boxes whose hidden faces are skipped; props (trees, torches, lampposts...) are made of a few small
-    /// boxes. Vertex alpha below 1 marks emissive parts (flames, lamps) that stay bright at night.
+    /// Ground: every ground has a texture (art, or one GroundPlaceholders made), drawn flat with corner shading
+    /// next to walls and a soft round shadow under props; modelled props also get a tight, dark contact shadow
+    /// round their foot, built apart (ContactShadows). Natural grounds spill over lower-priority neighbours
+    /// with ragged, speckled edges, so the tiles blend instead of reading as squares; water lies flat and the
+    /// land's edge spills over it.
     ///
-    /// World art (see WorldArt and the README) replaces any of it: a block with a model is drawn as that model,
-    /// turned to fit (wall pieces join their neighbours, doors run along their wall, beds lie against a wall), and
-    /// a ground with a texture is drawn textured, spilling over lower-priority neighbours with ragged edges. The
-    /// tiles of a building that has its own model are left to BuildingRenderer.
+    /// Generated walls (rock, and ruin walls and hedges with no model) are one bevelled, rough mass per group of
+    /// touching tiles (see ChunkMeshBuilder.Walls.cs). Built walls (base, building, interior and lumber walls) are
+    /// boxes; props (trees, torches, lampposts...) are made of a few small boxes. Vertex alpha below 1 marks
+    /// emissive parts (flames, lamps) that stay bright at night.
+    ///
+    /// World art (see WorldArt and the README) replaces any block's placeholder; rock is always shaped here, with
+    /// stonewall.png on its faces when there is one. A block with a model is drawn as that model, turned to fit
+    /// (wall pieces join their neighbours, doors run along their wall, beds lie against a wall; a wild hedge is a
+    /// bush). The tiles of a building that has its own model are left to BuildingRenderer.
     /// </summary>
-    public sealed class ChunkMeshBuilder
+    public sealed partial class ChunkMeshBuilder
     {
-        public const float WaterY = -0.14f;
         const float VoidDepth = -1.2f;
 
         // Face shading for a fixed "sun" so walls read as solid shapes from every camera angle.
@@ -31,11 +37,13 @@ namespace HotW.Client
         const int JoinNorth = 1, JoinEast = 2, JoinSouth = 4, JoinWest = 8;
 
         readonly GeometryBuffer _own = new GeometryBuffer();
+        readonly GeometryBuffer _contact = new GeometryBuffer();
         readonly List<byte> _overlays = new List<byte>(8);
         GeometryBuffer _g;
         ClientWorld _world;
         TileMap _map;
         BuildingModels _buildings;
+        bool _withContact;
 
         public ChunkMeshBuilder()
         {
@@ -46,6 +54,12 @@ namespace HotW.Client
         public GeometryBuffer Geometry { get { return _own; } }
         public int LastVertexCount { get { return _own.VertexCount; } }
 
+        /// <summary>
+        /// The contact shadows under the last chunk's props (one part, drawn with HotWMaterials.ContactShadow): a quad
+        /// round each prop's foot whose uv0 is the point in the foot's frame and uv1 the foot's shape (FootShadow).
+        /// </summary>
+        public GeometryBuffer ContactShadows { get { return _contact; } }
+
         public void Build(ClientWorld world, BuildingModels buildings, int cx, int cz)
         {
             _world = world;
@@ -55,11 +69,21 @@ namespace HotW.Client
             _g.Clear();
             _g.Textured = WorldArt.Enabled;
             _g.Unshaded = false;
+            _contact.Clear();
+            _contact.Textured = true;
+            _withContact = true;
             int x0 = cx * TileMap.ChunkSize, z0 = cz * TileMap.ChunkSize;
             int x1 = Mathf.Min(x0 + TileMap.ChunkSize, _map.Width), z1 = Mathf.Min(z0 + TileMap.ChunkSize, _map.Height);
             for (int z = z0; z < z1; z++)
                 for (int x = x0; x < x1; x++)
                     Tile(x, z);
+            // Generated walls are built around tile corners: each chunk takes the corners at its tiles' south-west,
+            // and the last chunks also the corners along the far edges of the map.
+            int px1 = x1 == _map.Width ? x1 : x1 - 1, pz1 = z1 == _map.Height ? z1 : z1 - 1;
+            _g.PenPlaceholder();
+            for (int pz = z0; pz <= pz1; pz++)
+                for (int px = x0; px <= px1; px++)
+                    WallCorner(px, pz);
         }
 
         /// <summary>
@@ -72,6 +96,7 @@ namespace HotW.Client
             _map = world.Map;
             _buildings = null;
             _g = g;
+            _withContact = false;
             try
             {
                 _g.PenPlaceholder();
@@ -96,6 +121,7 @@ namespace HotW.Client
                 case BlockType.InteriorWall:
                 case BlockType.CrackedWall:
                 case BlockType.MetalWall:
+                case BlockType.RuinWall:
                 case BlockType.LumberWall:
                 case BlockType.Hedge:
                     return true;
@@ -131,6 +157,7 @@ namespace HotW.Client
                 case BlockType.InteriorWall:
                 case BlockType.CrackedWall:
                 case BlockType.MetalWall:
+                case BlockType.RuinWall:
                 case BlockType.Hedge:
                     return true;
                 default:
@@ -144,10 +171,91 @@ namespace HotW.Client
             return b == BlockType.Door || b == BlockType.Bed || b == BlockType.BuildingDoor;
         }
 
-        /// <summary>Natural props: their models get a random quarter turn unless told otherwise.</summary>
-        static bool NaturalProp(byte b)
+        /// <summary>
+        /// Props whose models get a random quarter turn unless told otherwise (a wild hedge is a bush; sedge, sacks,
+        /// posts and ritual fires are dropped about the village at any angle).
+        /// </summary>
+        public static bool NaturalProp(byte b)
         {
-            return b == BlockType.Tree || b == BlockType.Boulder || b == BlockType.Stump || b == BlockType.Crate || b == BlockType.Rubble;
+            return b == BlockType.Tree || b == BlockType.Boulder || b == BlockType.Stump || b == BlockType.Crate || b == BlockType.Rubble ||
+                   b == BlockType.Hedge || b == BlockType.Sedge || b == BlockType.BinBag || b == BlockType.Pillar || b == BlockType.Campfire;
+        }
+
+        /// <summary>The quarter turns a one-tile block's model is drawn with (the same everywhere it is worked out).</summary>
+        public static int PropTurns(WorldArt.Model m, byte b, int x, int z)
+        {
+            if (m.Turn == WorldModel.TurnMode.Random || (m.Turn == WorldModel.TurnMode.Auto && NaturalProp(b)))
+                return (int)(MathUtil.Hash01(53u, x, z) * 4f) & 3;
+            return 0;
+        }
+
+        /// <summary>True for the blocks whose flames are drawn as sprites on their models (see FireSprites).</summary>
+        public static bool Burns(byte b)
+        {
+            return b == BlockType.Lamppost || b == BlockType.Campfire || b == BlockType.FireDrum;
+        }
+
+        /// <summary>
+        /// The model a lamppost, campfire or burning drum is drawn with, where it stands (the tile's middle, moved a
+        /// little for a drum left askew) and its quarter turns and swing, or null.
+        /// </summary>
+        public static WorldArt.Model FireModel(TileMap map, int x, int z, out int turns, out Vector3 at, out float yaw)
+        {
+            turns = 0;
+            yaw = 0f;
+            at = new Vector3(x + 0.5f, 0f, z + 0.5f);
+            byte b = map.BlockAt(x, z);
+            if (!Burns(b) || !WorldArt.BlockHasArt(b)) return null;
+            bool usedPiece;
+            byte d = map.DataAt(x, z);
+            List<WorldArt.Model> v = WorldArt.BlockModels(b, WorldArt.PieceNone, d & 7, map.GroundAt(x, z), out usedPiece);
+            if (v == null) return null;
+            WorldArt.Model m = WorldArt.Pick(v, x, z);
+            if (Askew(b))
+            {
+                turns = Scenery.Turns(d);
+                at += AskewOffset(b, x, z, out yaw);
+            }
+            else turns = PropTurns(m, b, x, z);
+            return m;
+        }
+
+        /// <summary>
+        /// Kerbside and garden props: turned the way the world generator says (tile data, as scenery is), and set
+        /// down a little askew and off the tile's middle, as things left about a yard are.
+        /// </summary>
+        public static bool Askew(byte b)
+        {
+            switch (b)
+            {
+                case BlockType.Mailbox:
+                case BlockType.WheelieBin:
+                case BlockType.Drum:
+                case BlockType.FireDrum:
+                case BlockType.Chair:
+                case BlockType.CurbBag:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /// <summary>
+        /// How far an askew prop is off its tile's middle and how far it is swung (radians), the same every time for
+        /// a tile. Mailboxes stay nearly square to the street; bags slump any which way.
+        /// </summary>
+        public static Vector3 AskewOffset(byte b, int x, int z, out float yaw)
+        {
+            float swing, shift;
+            switch (b)
+            {
+                case BlockType.Mailbox: swing = 0.12f; shift = 0f; break;
+                case BlockType.CurbBag: swing = 0.8f; shift = 0.1f; break;
+                case BlockType.Chair: swing = 0.6f; shift = 0.06f; break;
+                default: swing = 0.45f; shift = 0.05f; break;
+            }
+            yaw = (MathUtil.Hash01(227u, x, z) * 2f - 1f) * swing;
+            return new Vector3((MathUtil.Hash01(229u, x, z) * 2f - 1f) * shift, 0f, (MathUtil.Hash01(233u, x, z) * 2f - 1f) * shift);
         }
 
         bool FullAt(int x, int z)
@@ -156,12 +264,15 @@ namespace HotW.Client
             return IsFullBlock(_map.BlockAt(x, z));
         }
 
-        /// <summary>Height of a neighbouring box wall that hides a face (models never hide placeholder faces).</summary>
+        /// <summary>
+        /// Height of a neighbouring box wall that hides a face. Models and generated walls never hide placeholder
+        /// faces (they do not fill the whole tile).
+        /// </summary>
         float FullHeightAt(int x, int z)
         {
             if (!_map.InBounds(x, z)) return 0f;
             byte b = _map.BlockAt(x, z);
-            if (!IsFullBlock(b)) return 0f;
+            if (!IsFullBlock(b) || WallFamily(x, z) != 0) return 0f;
             if (_g.Textured && (WorldArt.BlockHasArt(b) || ModeledBuilding(x, z, b) != null)) return 0f;
             return BlockHeight(b);
         }
@@ -179,11 +290,6 @@ namespace HotW.Client
             return !_map.InBounds(x, z) || (_map.GroundAt(x, z) == GroundType.Void && _map.BlockAt(x, z) == BlockType.None);
         }
 
-        bool IsWaterAt(int x, int z)
-        {
-            return _map.InBounds(x, z) && _map.GroundAt(x, z) == GroundType.Water && _map.BlockAt(x, z) == BlockType.None;
-        }
-
         // ------------------------------------------------------------------ tiles
 
         void Tile(int x, int z)
@@ -194,10 +300,32 @@ namespace HotW.Client
             if (g == GroundType.Void && b == BlockType.None) return;
             _g.Reserve(512);
 
+            if (Scenery.IsScenery(b))
+            {
+                // A piece over several tiles (well, fence panel, barn, shack): its anchor tile draws it whole, the
+                // others only their ground.
+                Ground(x, z, g, b);
+                if (!Scenery.IsPart(d)) SceneryPiece(x, z, g, b, d);
+                return;
+            }
+            if (b == BlockType.SawBench && DeckBench(x, z))
+            {
+                // The open deck's bench is part of the building's art (BuildingRenderer).
+                Ground(x, z, g, BlockType.None);
+                return;
+            }
             if (_g.Textured && ModeledBuilding(x, z, b) != null)
             {
                 // The building's own model (BuildingRenderer) stands here; only the ground under it is drawn.
                 Ground(x, z, g, b);
+                return;
+            }
+            int family = WallFamily(x, z);
+            if (family != 0)
+            {
+                // A generated wall: its shape comes from WallCorner. The ground shows around its uneven foot,
+                // so it is drawn unless the tile is buried in the wall.
+                if (!WallInterior(x, z, family)) Ground(x, z, g, b);
                 return;
             }
             bool modeled = _g.Textured && b != BlockType.None && Model(x, z, g, b, d);
@@ -205,6 +333,102 @@ namespace HotW.Client
             if (modeled) return;
             _g.PenPlaceholder();
             Block(x, z, g, b, d);
+        }
+
+        /// <summary>True for a saw bench on the open deck of a building drawn as a model.</summary>
+        bool DeckBench(int x, int z)
+        {
+            if (_buildings == null || !_g.Textured) return false;
+            BuildingInfo bi = _world.BuildingAtFootprint(x, z);
+            return bi != null && !bi.Destroyed && BuildingKind.HasOpenDeck(bi.Kind, bi.Faction) && _buildings.For(bi) != null &&
+                   WorldArt.Attachment("sawbench", bi.Faction) != null;
+        }
+
+        /// <summary>A scenery piece from its anchor tile: its model, or a plain block over its footprint.</summary>
+        void SceneryPiece(int x, int z, byte g, byte b, byte d)
+        {
+            int turns = Scenery.Turns(d);
+            float ox, oz;
+            Scenery.ModelOffset(b, turns, out ox, out oz);
+            if (_g.Textured && WorldArt.BlockHasArt(b))
+            {
+                bool usedPiece;
+                List<WorldArt.Model> v = WorldArt.BlockModels(b, WorldArt.PieceNone, d & 7, g, out usedPiece);
+                if (v != null)
+                {
+                    WorldArt.Model m = WorldArt.PickScenery(v, b, d, x, z);
+                    Color tint = (d & 7) > 0 ? TilePalette.Faction(d & 7) : Color.white;
+                    Vector3 at = new Vector3(x + 0.5f + ox, 0f, z + 0.5f + oz);
+                    WorldArt.Emit(_g, m, at, turns, false, false, tint, 1f);
+                    FootShadow(m, at, turns, 0f, b);
+                    if (Scenery.OnEdge(b) && (d & Scenery.EndPostBit) != 0)
+                    {
+                        // The section's free end gets a terminal post (each section brings only its start post).
+                        WorldArt.Model post = WorldArt.Attachment(WorldArt.ChainLinkPost, 0);
+                        int w0, h0;
+                        Scenery.Size(b, out w0, out h0);
+                        if (post != null)
+                        {
+                            Vector3 end = at + WorldArt.TurnQuarter(new Vector3(w0 * 0.5f, 0f, 0f), turns);
+                            WorldArt.Emit(_g, post, end, turns, false, false, tint, 1f);
+                            FootShadow(post, end, turns, 0f, b);
+                        }
+                    }
+                    return;
+                }
+            }
+            _g.PenPlaceholder();
+            int w, h;
+            Scenery.Size(b, out w, out h);
+            float hx = w * 0.5f, hz = h * 0.5f;
+            if ((turns & 1) == 1)
+            {
+                float t = hx;
+                hx = hz;
+                hz = t;
+            }
+            float cx = x + 0.5f + ox, cz = z + 0.5f + oz;
+            switch (b)
+            {
+                case BlockType.Well:
+                {
+                    Color stone = new Color(0.42f, 0.41f, 0.4f);
+                    Box(cx - 1.2f, cz - 1.2f, cx + 1.2f, cz + 1.2f, 0f, 0.7f, stone, TilePalette.Scale(stone, 1.1f), 255, 0, true);
+                    Color dark = new Color(0.05f, 0.05f, 0.06f);
+                    Box(cx - 0.8f, cz - 0.8f, cx + 0.8f, cz + 0.8f, 0.7f, 0.71f, dark, dark, 255, 0, false);
+                    break;
+                }
+                case BlockType.Fence:
+                {
+                    Color iron = new Color(0.16f, 0.16f, 0.18f);
+                    float tx = (turns & 1) == 0 ? hx : 0.08f, tz = (turns & 1) == 0 ? 0.08f : hz;
+                    Box(cx - tx, cz - tz, cx + tx, cz + tz, 0f, 1.3f, iron, iron, 255, 0, true);
+                    break;
+                }
+                case BlockType.ChainLink:
+                case BlockType.ChainLinkEnd:
+                {
+                    // A thin dark rail along the tile edge (the piece's model pivot is on it).
+                    Color wire = new Color(0.12f, 0.12f, 0.13f);
+                    float tx = (turns & 1) == 0 ? hx : 0.04f, tz = (turns & 1) == 0 ? 0.04f : hz;
+                    Box(cx - tx, cz - tz, cx + tx, cz + tz, 0f, 0.72f, wire, wire, 255, 0, true);
+                    break;
+                }
+                case BlockType.Car:
+                {
+                    Color body = Vary(new Color(0.32f, 0.36f, 0.42f), x, z, 0.06f);
+                    float tx = (turns & 1) == 0 ? 0.62f : 1.45f, tz = (turns & 1) == 0 ? 1.45f : 0.62f;
+                    Box(cx - tx, cz - tz, cx + tx, cz + tz, 0f, 0.6f, body, TilePalette.Scale(body, 1.1f), 255, 0, true);
+                    Box(cx - tx * 0.8f, cz - tz * 0.5f, cx + tx * 0.8f, cz + tz * 0.5f, 0.6f, 1f, body, TilePalette.Scale(body, 1.15f), 255, 0, false);
+                    break;
+                }
+                default:
+                {
+                    Color wood = Vary(new Color(0.33f, 0.25f, 0.18f), x, z, 0.05f);
+                    Box(cx - hx + 0.1f, cz - hz + 0.1f, cx + hx - 0.1f, cz + hz - 0.1f, 0f, 2.2f, wood, new Color(0.3f, 0.27f, 0.2f), 255, 0, true);
+                    break;
+                }
+            }
         }
 
         /// <summary>The placeholder geometry for a tile's block.</summary>
@@ -215,6 +439,9 @@ namespace HotW.Client
                 case BlockType.None: break;
                 case BlockType.StoneWall:
                     Wall(x, z, b, Vary(new Color(0.45f, 0.44f, 0.46f), x, z, 0.06f), new Color(0.55f, 0.54f, 0.56f));
+                    break;
+                case BlockType.RuinWall:
+                    Wall(x, z, b, Vary(new Color(0.5f, 0.48f, 0.45f), x, z, 0.06f), new Color(0.58f, 0.56f, 0.52f));
                     break;
                 case BlockType.BaseWall:
                 {
@@ -307,6 +534,60 @@ namespace HotW.Client
                     break;
                 }
                 case BlockType.Rubble: Rubble(x, z, d); break;
+                case BlockType.Campfire:
+                {
+                    Color stone = new Color(0.35f, 0.34f, 0.33f);
+                    Box(x + 0.1f, z + 0.1f, x + 0.9f, z + 0.9f, 0f, 0.16f, stone, stone, 255, 0, true);
+                    Box(x + 0.3f, z + 0.3f, x + 0.7f, z + 0.7f, 0.16f, 0.45f, new Color(1f, 0.55f, 0.22f), new Color(1f, 0.75f, 0.4f), 0, 0, false);
+                    break;
+                }
+                case BlockType.Sedge:
+                {
+                    Color grass = Vary(new Color(0.42f, 0.45f, 0.33f), x, z, 0.08f);
+                    Box(x + 0.25f, z + 0.25f, x + 0.75f, z + 0.75f, 0f, 0.5f, grass, TilePalette.Scale(grass, 1.1f), 255, 0, true);
+                    break;
+                }
+                case BlockType.BinBag:
+                {
+                    Color bag = new Color(0.1f, 0.1f, 0.11f);
+                    Box(x + 0.22f, z + 0.22f, x + 0.78f, z + 0.78f, 0f, 0.55f, bag, TilePalette.Scale(bag, 1.3f), 255, 0, true);
+                    break;
+                }
+                case BlockType.Mailbox:
+                {
+                    Color post = new Color(0.2f, 0.2f, 0.22f);
+                    Box(x + 0.45f, z + 0.45f, x + 0.55f, z + 0.55f, 0f, 0.7f, post, post, 255, 0, true);
+                    Box(x + 0.38f, z + 0.32f, x + 0.62f, z + 0.68f, 0.7f, 0.9f, new Color(0.5f, 0.5f, 0.52f), new Color(0.56f, 0.56f, 0.58f), 255, 0, false);
+                    break;
+                }
+                case BlockType.WheelieBin:
+                {
+                    Color bin = Vary(new Color(0.18f, 0.26f, 0.2f), x, z, 0.04f);
+                    Box(x + 0.28f, z + 0.26f, x + 0.72f, z + 0.74f, 0f, 0.68f, bin, TilePalette.Scale(bin, 1.15f), 255, 0, true);
+                    break;
+                }
+                case BlockType.Drum:
+                case BlockType.FireDrum:
+                {
+                    Color steel = Vary(new Color(0.3f, 0.32f, 0.34f), x, z, 0.05f);
+                    Box(x + 0.31f, z + 0.31f, x + 0.69f, z + 0.69f, 0f, 0.57f, steel, TilePalette.Scale(steel, 1.1f), 255, 0, true);
+                    if (b == BlockType.FireDrum)
+                        Box(x + 0.36f, z + 0.36f, x + 0.64f, z + 0.64f, 0.57f, 0.85f, new Color(1f, 0.55f, 0.22f), new Color(1f, 0.75f, 0.4f), 0, 0, false);
+                    break;
+                }
+                case BlockType.Chair:
+                {
+                    Color grey = new Color(0.5f, 0.5f, 0.52f);
+                    Box(x + 0.3f, z + 0.3f, x + 0.7f, z + 0.7f, 0.38f, 0.44f, grey, grey, 255, 0, true);
+                    Box(x + 0.3f, z + 0.64f, x + 0.7f, z + 0.7f, 0.44f, 0.77f, grey, grey, 255, 0, false);
+                    break;
+                }
+                case BlockType.CurbBag:
+                {
+                    Color bag = new Color(0.08f, 0.08f, 0.09f);
+                    Box(x + 0.3f, z + 0.3f, x + 0.7f, z + 0.7f, 0f, 0.42f, bag, TilePalette.Scale(bag, 1.4f), 255, 0, true);
+                    break;
+                }
                 case BlockType.InteriorExit:
                 {
                     // A glowing doormat marks the way out.
@@ -332,23 +613,46 @@ namespace HotW.Client
             if (variants == null) return false;
             WorldArt.Model m = WorldArt.Pick(variants, x, z);
             int turns = 0;
+            Color tint = faction > 0 ? TilePalette.Faction(faction) : Color.white;
+            if (Askew(b))
+            {
+                float yaw;
+                Vector3 at = new Vector3(x + 0.5f, 0f, z + 0.5f) + AskewOffset(b, x, z, out yaw);
+                WorldArt.Emit(_g, m, at, Scenery.Turns(d), false, false, tint, 1f, 1f, Vector3.zero, yaw);
+                FootShadow(m, at, Scenery.Turns(d), yaw, b);
+                return true;
+            }
             if (usedPiece) turns = pieceTurns;
             else if (Oriented(b)) turns = OrientTurns(x, z, b);
-            else if (m.Turn == WorldModel.TurnMode.Random || (m.Turn == WorldModel.TurnMode.Auto && NaturalProp(b)))
-                turns = (int)(MathUtil.Hash01(53u, x, z) * 4f) & 3;
-            Color tint = faction > 0 ? TilePalette.Faction(faction) : Color.white;
+            else turns = PropTurns(m, b, x, z);
             WorldArt.Emit(_g, m, new Vector3(x + 0.5f, 0f, z + 0.5f), turns, false, false, tint, 1f);
+            // A run of joined pieces (a hedge) would get a rounded shadow per tile, scalloped at every seam: none.
+            if (!usedPiece) FootShadow(m, new Vector3(x + 0.5f, 0f, z + 0.5f), turns, 0f, b);
             return true;
         }
 
-        /// <summary>The faction a block belongs to (its colour shows in its model's mask), or 0.</summary>
+        /// <summary>
+        /// The faction a block belongs to (its colour shows in its model's mask and picks name_faction models), or 0.
+        /// For trees, stumps, boulders and hedges that is the biome they grew in, so tree_1 is West Wood's tree.
+        /// </summary>
         int BlockFaction(int x, int z, byte b, byte d)
         {
+            if (TileMap.IsNaturalProp(b)) return TileMap.NaturalBiome(b, d);
             switch (b)
             {
                 case BlockType.BaseWall:
                 case BlockType.Lamppost:
                 case BlockType.Bed:
+                case BlockType.Pillar:
+                case BlockType.Campfire:
+                case BlockType.Sedge:
+                case BlockType.BinBag:
+                case BlockType.Mailbox:
+                case BlockType.WheelieBin:
+                case BlockType.Drum:
+                case BlockType.FireDrum:
+                case BlockType.Chair:
+                case BlockType.CurbBag:
                     return d & 7;
                 case BlockType.BuildingWall:
                 case BlockType.BuildingDoor:
@@ -452,54 +756,146 @@ namespace HotW.Client
 
         // ------------------------------------------------------------------ ground
 
+        // The nine points a ground tile with a prop shadow on it is drawn through: clockwise round its edge from
+        // the south-west corner (corners and the middles of the sides), then the centre.
+        static readonly float[] FanX = { 0f, 0f, 0f, 0.5f, 1f, 1f, 1f, 0.5f, 0.5f };
+        static readonly float[] FanZ = { 0f, 0.5f, 1f, 1f, 1f, 0.5f, 0f, 0f, 0.5f };
+        readonly float[] _shade = new float[9];
+        readonly float[] _shadeKept = new float[9];
+        readonly float[] _cover = new float[9];
+
         void Ground(int x, int z, byte g, byte b)
         {
-            bool water = g == GroundType.Water && b == BlockType.None;
-            float y = water ? WaterY : 0f;
+            const float y = 0f;
             float a00 = Corner(x, z), a01 = Corner(x, z + 1), a11 = Corner(x + 1, z + 1), a10 = Corner(x + 1, z);
-            float under = b == BlockType.Tree ? 0.78f : 1f; // canopy shade
+            // Under and around props the tile is drawn as a fan of eight triangles, so their shadows can be round.
+            bool fan = PropShadows(x, z, a00, a01, a11, a10);
             bool textured = _g.Textured && WorldArt.GroundTextured(g);
             Color col = Color.white;
             if (textured)
             {
+                // Drawn as the art is, so the ground looks as it does in the art's previews.
                 Vector4 rect = WorldArt.GroundRect(g);
                 float inv = 1f / WorldArt.GroundTiles(g);
                 Vector4 solid = new Vector4(1f, 1f, 1f, 1f);
-                int i = _g.Vertex(new Vector3(x, y, z), C(Color.white, a00 * under, 255), new Vector2(x * inv, z * inv), rect, solid);
-                _g.Vertex(new Vector3(x, y, z + 1), C(Color.white, a01 * under, 255), new Vector2(x * inv, (z + 1) * inv), rect, solid);
-                _g.Vertex(new Vector3(x + 1, y, z + 1), C(Color.white, a11 * under, 255), new Vector2((x + 1) * inv, (z + 1) * inv), rect, solid);
-                _g.Vertex(new Vector3(x + 1, y, z), C(Color.white, a10 * under, 255), new Vector2((x + 1) * inv, z * inv), rect, solid);
-                _g.Triangle(i, i + 1, i + 2);
-                _g.Triangle(i, i + 2, i + 3);
+                float s00 = 1f, s01 = 1f, s11 = 1f, s10 = 1f;
+                if (g == GroundType.Water)
+                {
+                    // Water reads the current frame of its animation in the shader (a negative width flags it), and
+                    // darkens towards its banks, inside the mud's outline.
+                    if (WorldArt.WaterAnimated) rect.z = -rect.z;
+                    s00 = ShoreCorner(x, z);
+                    s01 = ShoreCorner(x, z + 1);
+                    s11 = ShoreCorner(x + 1, z + 1);
+                    s10 = ShoreCorner(x + 1, z);
+                }
+                bool shore = s00 < 1f || s01 < 1f || s11 < 1f || s10 < 1f;
+                float k00 = a00 * s00, k01 = a01 * s01, k11 = a11 * s11, k10 = a10 * s10;
+                if (fan)
+                {
+                    if (shore)
+                    {
+                        // The water itself darkens by the bank; the overlays drawn over it after keep _shade as it was.
+                        for (int f = 0; f < 9; f++)
+                        {
+                            _shadeKept[f] = _shade[f];
+                            _shade[f] *= Mathf.Lerp(Mathf.Lerp(s00, s10, FanX[f]), Mathf.Lerp(s01, s11, FanX[f]), FanZ[f]);
+                        }
+                    }
+                    Fan(x, z, y, Color.white, true, rect, inv, 0f, null, 1f, 1f, 1f);
+                    if (shore) System.Array.Copy(_shadeKept, _shade, 9);
+                }
+                else
+                {
+                    int i = _g.Vertex(new Vector3(x, y, z), C(Color.white, k00, 255), new Vector2(x * inv, z * inv), rect, solid);
+                    _g.Vertex(new Vector3(x, y, z + 1), C(Color.white, k01, 255), new Vector2(x * inv, (z + 1) * inv), rect, solid);
+                    _g.Vertex(new Vector3(x + 1, y, z + 1), C(Color.white, k11, 255), new Vector2((x + 1) * inv, (z + 1) * inv), rect, solid);
+                    _g.Vertex(new Vector3(x + 1, y, z), C(Color.white, k10, 255), new Vector2((x + 1) * inv, z * inv), rect, solid);
+                    _g.Triangle(i, i + 1, i + 2);
+                    _g.Triangle(i, i + 2, i + 3);
+                }
             }
             else
             {
                 col = TilePalette.GroundAt(g, x, z);
                 if (b == BlockType.Tree) col = TilePalette.Scale(col, 0.78f);
                 _g.PenPlaceholder();
-                Color32 c00 = C(col, a00, 255);
-                Color32 c01 = C(col, a01, 255);
-                Color32 c11 = C(col, a11, 255);
-                Color32 c10 = C(col, a10, 255);
-                Quad(new Vector3(x, y, z), new Vector3(x, y, z + 1), new Vector3(x + 1, y, z + 1), new Vector3(x + 1, y, z), c00, c01, c11, c10);
+                if (fan)
+                {
+                    Fan(x, z, y, col, false, Vector4.zero, 1f, 0f, null, 1f, 1f, 1f);
+                }
+                else
+                {
+                    Color32 c00 = C(col, a00, 255);
+                    Color32 c01 = C(col, a01, 255);
+                    Color32 c11 = C(col, a11, 255);
+                    Color32 c10 = C(col, a10, 255);
+                    Quad(new Vector3(x, y, z), new Vector3(x, y, z + 1), new Vector3(x + 1, y, z + 1), new Vector3(x + 1, y, z), c00, c01, c11, c10);
+                }
             }
 
-            if (water) return;
-            if (_g.Textured && g != GroundType.Void) Overlays(x, z, g, y, a00, a01, a11, a10, under);
-            // Banks down to neighbouring water, and cliffs at the edge of the world.
+            if (_g.Textured && g != GroundType.Void) Overlays(x, z, g, y, a00, a01, a11, a10, fan);
+            // Cliffs at the edge of the world.
             Side(x, z, 0, -1, g, col, textured);
             Side(x, z, 0, 1, g, col, textured);
             Side(x, z, 1, 0, g, col, textured);
             Side(x, z, -1, 0, g, col, textured);
         }
 
+        /// <summary>How dark water is at its banks (a tile corner touching land), fading to none a tile out.</summary>
+        const float ShoreShade = 0.72f;
+
+        /// <summary>ShoreShade at a corner of a water tile that touches a tile of any other ground, else 1.</summary>
+        float ShoreCorner(int cx, int cz)
+        {
+            for (int dz = -1; dz <= 0; dz++)
+            {
+                for (int dx = -1; dx <= 0; dx++)
+                {
+                    int nx = cx + dx, nz = cz + dz;
+                    if (_map.InBounds(nx, nz) && _map.GroundAt(nx, nz) != GroundType.Water) return ShoreShade;
+                }
+            }
+            return 1f;
+        }
+
+        /// <summary>
+        /// A ground tile (or an overlay on one) as eight triangles round its centre, shaded by _shade at the nine
+        /// fan points. cover (null for the tile's own ground) is how much of an overlay shows at each point; soft
+        /// and reach are the overlay's fade and how far it spreads (see Overlays).
+        /// </summary>
+        void Fan(int x, int z, float y, Color col, bool textured, Vector4 rect, float inv, float layer, float[] cover, float soft, float reach, float rim)
+        {
+            int first = -1;
+            for (int i = 0; i < 9; i++)
+            {
+                float px = x + FanX[i], pz = z + FanZ[i];
+                Vector3 p = new Vector3(px, y, pz);
+                Color32 c = C(col, _shade[i], 255);
+                int v = textured
+                    ? _g.Vertex(p, c, new Vector2(px * inv, pz * inv), rect, cover != null ? new Vector4(rim, soft, reach, layer + cover[i]) : new Vector4(1f, 1f, 1f, 1f))
+                    : _g.Vertex(p, c);
+                if (i == 0) first = v;
+            }
+            for (int i = 0; i < 8; i++) _g.Triangle(first + i, first + ((i + 1) & 7), first + 8);
+        }
+
         /// <summary>
         /// Higher-priority textured grounds around this tile spill onto it: one overlay per such ground, opaque at
         /// the corners it touches and fading (with a ragged, noise-cut edge in the shader) towards the others.
+        /// A tile you cannot walk on never counts as fully covered, so even a one-tile pond still shows, and its
+        /// overlays fade over a short way close to the tile edge (soft 0 in extra.g), so a shore looks as far away
+        /// as it is; on ground you walk on they fade out wide (soft 1). Gravel and lawn keep close to their own tiles
+        /// (extra.b: WorldArt.GroundReach), so a one-tile walk looks one tile wide and a garden's lawn stays inside its
+        /// fence, and gravel darkens towards its edge (extra.r: WorldArt.GroundRim). fan: the tile is drawn as a fan
+        /// (it has a prop shadow), so its overlays are too, shaded the same way.
         /// </summary>
-        void Overlays(int x, int z, byte g, float y, float a00, float a01, float a11, float a10, float under)
+        void Overlays(int x, int z, byte g, float y, float a00, float a01, float a11, float a10, bool fan)
         {
+            if (!WorldArt.GroundTakesSpills(g)) return;
             int own = WorldArt.GroundPriority(g);
+            bool walkable = TileDefs.Ground(g).Walkable;
+            float soft = walkable ? 1f : 0f;
             _overlays.Clear();
             for (int dz = -1; dz <= 1; dz++)
             {
@@ -523,22 +919,50 @@ namespace HotW.Client
                 float nw = Has(x - 1, z, n) || Has(x - 1, z + 1, n) || Has(x, z + 1, n) ? 1f : 0f;
                 float ne = Has(x + 1, z, n) || Has(x + 1, z + 1, n) || Has(x, z + 1, n) ? 1f : 0f;
                 float se = Has(x + 1, z, n) || Has(x + 1, z - 1, n) || Has(x, z - 1, n) ? 1f : 0f;
-                float mid = (sw + nw + ne + se) * 0.25f;
-                float ly = y + 0.003f * (k + 1);
+                // Walkable ground surrounded at every corner vanishes under its neighbour (no stray specks), but
+                // ground you cannot walk on keeps some of its middle, so even a one-tile pond still shows.
+                float corners = sw + nw + ne + se;
+                float mid = corners >= 4f && walkable ? 1f : Mathf.Min(corners * 0.25f, 0.75f);
+                // Each overlay lies in the ground's own plane, so tile edges meet exactly; the shader draws layer
+                // k + 1 as if a little higher (OverlayLayer), so it wins the depth test over the layers below.
+                float layer = OverlayLayer * (k + 1);
                 Vector4 rect = WorldArt.GroundRect(n);
                 float inv = 1f / WorldArt.GroundTiles(n);
+                float reach = WorldArt.GroundReach(n), rim = WorldArt.GroundRim(n);
+                if (fan)
+                {
+                    // Covers along the sides are the same as plain interpolation would give, so a fan changes nothing
+                    // but the shading.
+                    _cover[0] = sw;
+                    _cover[1] = (sw + nw) * 0.5f;
+                    _cover[2] = nw;
+                    _cover[3] = (nw + ne) * 0.5f;
+                    _cover[4] = ne;
+                    _cover[5] = (ne + se) * 0.5f;
+                    _cover[6] = se;
+                    _cover[7] = (se + sw) * 0.5f;
+                    _cover[8] = mid;
+                    Fan(x, z, y, Color.white, true, rect, inv, layer, _cover, soft, reach, rim);
+                    continue;
+                }
                 float am = (a00 + a01 + a11 + a10) * 0.25f;
-                int i0 = _g.Vertex(new Vector3(x, ly, z), C(Color.white, a00 * under, 255), new Vector2(x * inv, z * inv), rect, new Vector4(1f, 1f, 1f, sw));
-                int i1 = _g.Vertex(new Vector3(x, ly, z + 1), C(Color.white, a01 * under, 255), new Vector2(x * inv, (z + 1) * inv), rect, new Vector4(1f, 1f, 1f, nw));
-                int i2 = _g.Vertex(new Vector3(x + 1, ly, z + 1), C(Color.white, a11 * under, 255), new Vector2((x + 1) * inv, (z + 1) * inv), rect, new Vector4(1f, 1f, 1f, ne));
-                int i3 = _g.Vertex(new Vector3(x + 1, ly, z), C(Color.white, a10 * under, 255), new Vector2((x + 1) * inv, z * inv), rect, new Vector4(1f, 1f, 1f, se));
-                int ic = _g.Vertex(new Vector3(x + 0.5f, ly, z + 0.5f), C(Color.white, am * under, 255), new Vector2((x + 0.5f) * inv, (z + 0.5f) * inv), rect, new Vector4(1f, 1f, 1f, mid));
+                int i0 = _g.Vertex(new Vector3(x, y, z), C(Color.white, a00, 255), new Vector2(x * inv, z * inv), rect, new Vector4(rim, soft, reach, layer + sw));
+                int i1 = _g.Vertex(new Vector3(x, y, z + 1), C(Color.white, a01, 255), new Vector2(x * inv, (z + 1) * inv), rect, new Vector4(rim, soft, reach, layer + nw));
+                int i2 = _g.Vertex(new Vector3(x + 1, y, z + 1), C(Color.white, a11, 255), new Vector2((x + 1) * inv, (z + 1) * inv), rect, new Vector4(rim, soft, reach, layer + ne));
+                int i3 = _g.Vertex(new Vector3(x + 1, y, z), C(Color.white, a10, 255), new Vector2((x + 1) * inv, z * inv), rect, new Vector4(rim, soft, reach, layer + se));
+                int ic = _g.Vertex(new Vector3(x + 0.5f, y, z + 0.5f), C(Color.white, am, 255), new Vector2((x + 0.5f) * inv, (z + 0.5f) * inv), rect, new Vector4(rim, soft, reach, layer + mid));
                 _g.Triangle(i0, i1, ic);
                 _g.Triangle(i1, i2, ic);
                 _g.Triangle(i2, i3, ic);
                 _g.Triangle(i3, i0, ic);
             }
         }
+
+        /// <summary>
+        /// Added to an overlay vertex's cover (its extra.a) once per layer: the WorldArt shader reads the layer back
+        /// as floor(extra.a / 4). Everything else stores 0 to 2 there, so it stays on layer 0.
+        /// </summary>
+        const float OverlayLayer = 4f;
 
         /// <summary>True when a tile shows ground n (in the world and not under a wall).</summary>
         bool Has(int x, int z, byte n)
@@ -549,21 +973,8 @@ namespace HotW.Client
         void Side(int x, int z, int dx, int dz, byte g, Color col, bool textured)
         {
             int nx = x + dx, nz = z + dz;
-            float bottom, k;
-            if (IsWaterAt(nx, nz))
-            {
-                bottom = WaterY;
-                k = 0.62f;
-            }
-            else if (IsVoidAt(nx, nz))
-            {
-                bottom = VoidDepth;
-                k = 0.32f;
-            }
-            else
-            {
-                return;
-            }
+            if (!IsVoidAt(nx, nz)) return;
+            float bottom = VoidDepth, k = 0.32f;
             if (textured)
             {
                 TexturedSide(x, z, dx, dz, bottom, k, WorldArt.GroundRect(g), 1f / WorldArt.GroundTiles(g));
@@ -577,7 +988,7 @@ namespace HotW.Client
             else FaceWest(z, z + 1, bottom, 0f, x, bot, top);
         }
 
-        /// <summary>A bank or cliff face carrying the ground's texture (u runs along the face, v down it).</summary>
+        /// <summary>A cliff face at the edge of the world, carrying the ground's texture (u runs along the face, v down it).</summary>
         void TexturedSide(int x, int z, int dx, int dz, float bottom, float k, Vector4 rect, float inv)
         {
             Color32 top = C(Color.white, k, 255), bot = C(Color.white, k * 0.55f, 255);
@@ -616,10 +1027,10 @@ namespace HotW.Client
         float Corner(int cx, int cz)
         {
             int n = 0;
-            if (FullAt(cx - 1, cz - 1)) n++;
-            if (FullAt(cx, cz - 1)) n++;
-            if (FullAt(cx - 1, cz)) n++;
-            if (FullAt(cx, cz)) n++;
+            if (Occludes(cx - 1, cz - 1)) n++;
+            if (Occludes(cx, cz - 1)) n++;
+            if (Occludes(cx - 1, cz)) n++;
+            if (Occludes(cx, cz)) n++;
             switch (n)
             {
                 case 0: return 1f;
@@ -627,6 +1038,217 @@ namespace HotW.Client
                 case 2: return 0.68f;
                 default: return 0.6f;
             }
+        }
+
+        /// <summary>Walls darken the ground corners they touch; hedges (bushes) cast a round prop shadow instead.</summary>
+        bool Occludes(int x, int z)
+        {
+            if (!_map.InBounds(x, z)) return false;
+            byte b = _map.BlockAt(x, z);
+            return IsFullBlock(b) && b != BlockType.Hedge;
+        }
+
+        /// <summary>The farthest any prop's shadow reaches from the middle of its tile.</summary>
+        const float MaxShadowRadius = 1.5f;
+
+        /// <summary>How many tiles away a prop can be and still shade a tile (its shadow reaching past its own tile's edge).</summary>
+        const int ShadowReach = 2;
+
+        /// <summary>The darkest prop shadows get where several overlap (deep in a wood), as a share of the light.</summary>
+        const float ShadowFloor = 0.5f;
+
+        /// <summary>
+        /// How much a prop darkens the ground right under its middle (0: no shadow), and how far (in tiles) its
+        /// shadow reaches. Soft and round, like ambient occlusion: darkest under the prop, fading to nothing at the
+        /// radius. Trees' reach past their canopies, which hide the ground right around their trunks.
+        /// </summary>
+        static float PropShadow(byte b, out float radius)
+        {
+            switch (b)
+            {
+                case BlockType.Tree: radius = 1.5f; return 0.38f;
+                case BlockType.Boulder: radius = 1f; return 0.36f;
+                case BlockType.Hedge: radius = 1f; return 0.34f;
+                case BlockType.Pillar: radius = 0.9f; return 0.3f;
+                case BlockType.Crate: radius = 0.85f; return 0.28f;
+                case BlockType.Table:
+                case BlockType.SawBench:
+                case BlockType.Bed: radius = 0.85f; return 0.24f;
+                case BlockType.Stump: radius = 0.8f; return 0.26f;
+                case BlockType.Lamppost: radius = 0.7f; return 0.2f;
+                case BlockType.Rubble: radius = 0.7f; return 0.16f;
+                case BlockType.Torch: radius = 0.5f; return 0.14f;
+                case BlockType.Campfire: radius = 1.1f; return 0.22f;
+                case BlockType.BinBag: radius = 0.7f; return 0.22f;
+                case BlockType.Sedge: radius = 0.6f; return 0.12f;
+                case BlockType.Fence: radius = 0.75f; return 0.16f;
+                case BlockType.Well: radius = 1.5f; return 0.2f;
+                case BlockType.Barn:
+                case BlockType.Shack: radius = 1.3f; return 0.3f;
+                case BlockType.Car: radius = 0.85f; return 0.22f;
+                case BlockType.WheelieBin:
+                case BlockType.Drum:
+                case BlockType.FireDrum: radius = 0.6f; return 0.24f;
+                case BlockType.Chair: radius = 0.6f; return 0.16f;
+                case BlockType.CurbBag: radius = 0.55f; return 0.2f;
+                case BlockType.Mailbox: radius = 0.45f; return 0.14f;
+                default: radius = 0f; return 0f;
+            }
+        }
+
+        /// <summary>
+        /// Fills _shade with the shade at a tile's nine fan points (its corners' occlusion, blended across, darkened
+        /// by the shadows of nearby props). False when no prop is near enough to shade it, so it needs no fan.
+        /// </summary>
+        bool PropShadows(int x, int z, float a00, float a01, float a11, float a10)
+        {
+            if (_g.Unshaded) return false;
+            bool near = false;
+            for (int dz = -ShadowReach; dz <= ShadowReach && !near; dz++)
+            {
+                for (int dx = -ShadowReach; dx <= ShadowReach; dx++)
+                {
+                    float r;
+                    if (_map.InBounds(x + dx, z + dz) && PropShadow(_map.BlockAt(x + dx, z + dz), out r) > 0f)
+                    {
+                        near = true;
+                        break;
+                    }
+                }
+            }
+            if (!near) return false;
+            _shade[0] = a00;
+            _shade[1] = (a00 + a01) * 0.5f;
+            _shade[2] = a01;
+            _shade[3] = (a01 + a11) * 0.5f;
+            _shade[4] = a11;
+            _shade[5] = (a11 + a10) * 0.5f;
+            _shade[6] = a10;
+            _shade[7] = (a10 + a00) * 0.5f;
+            _shade[8] = (a00 + a01 + a11 + a10) * 0.25f;
+            for (int i = 0; i < 9; i++) _shade[i] *= PropShade(x + FanX[i], z + FanZ[i]);
+            return true;
+        }
+
+        /// <summary>How much light reaches the ground at a point past the props around it (1: no shadow).</summary>
+        float PropShade(float px, float pz)
+        {
+            float k = 1f;
+            int x0 = Mathf.FloorToInt(px - MaxShadowRadius - 0.5f), x1 = Mathf.FloorToInt(px + MaxShadowRadius - 0.5f);
+            int z0 = Mathf.FloorToInt(pz - MaxShadowRadius - 0.5f), z1 = Mathf.FloorToInt(pz + MaxShadowRadius - 0.5f);
+            for (int tz = z0; tz <= z1; tz++)
+            {
+                for (int tx = x0; tx <= x1; tx++)
+                {
+                    if (!_map.InBounds(tx, tz)) continue;
+                    float r;
+                    float s = PropShadow(_map.BlockAt(tx, tz), out r);
+                    if (s <= 0f) continue;
+                    float dx = px - (tx + 0.5f), dz = pz - (tz + 0.5f);
+                    float t = (dx * dx + dz * dz) / (r * r);
+                    if (t >= 1f) continue;
+                    k *= 1f - s * (1f - t);
+                }
+            }
+            return Mathf.Max(k, ShadowFloor);
+        }
+
+        // ------------------------------------------------------------------ contact shadows
+
+        /// <summary>How high the contact shadows lie over the ground (they are also drawn pulled towards the camera).</summary>
+        const float ContactLift = 0.01f;
+        /// <summary>
+        /// How round a contact shadow's corners are at most (tiles): small props stand in round shadows, while cars,
+        /// barns and other long or big props keep their corners.
+        /// </summary>
+        const float ContactRound = 0.2f;
+        /// <summary>How much wider than its dense base a bush's contact shadow is, on each side (tiles).</summary>
+        const float BushGrow = 0.06f;
+
+        /// <summary>
+        /// How dark the ground is under a prop's foot (0: no contact shadow) and how far past the foot the darkness
+        /// fades out (tiles). Tight and dark, as in the art's street preview but a little lighter, so props stand on
+        /// the ground; on top of the soft round shadow round them (PropShadow, above). Chain-link and fences get only
+        /// a faint line.
+        /// </summary>
+        static float ContactShadow(byte b, out float soft)
+        {
+            soft = 0.22f;
+            switch (b)
+            {
+                case BlockType.Car: soft = 0.3f; return 0.65f;
+                case BlockType.WheelieBin:
+                case BlockType.Drum:
+                case BlockType.FireDrum:
+                case BlockType.Mailbox:
+                case BlockType.CurbBag: return 0.5f;
+                case BlockType.Chair: return 0.45f;
+                case BlockType.Boulder:
+                case BlockType.Stump: return 0.42f;
+                case BlockType.Hedge: return 0.38f;
+                case BlockType.Tree:
+                case BlockType.Lamppost:
+                case BlockType.Campfire:
+                case BlockType.Torch:
+                case BlockType.Pillar:
+                case BlockType.Crate:
+                case BlockType.Rubble:
+                case BlockType.BinBag:
+                case BlockType.Table:
+                case BlockType.SawBench:
+                case BlockType.Well:
+                case BlockType.Barn:
+                case BlockType.Shack: return 0.34f;
+                case BlockType.Sedge: return 0.22f;
+                case BlockType.Fence:
+                case BlockType.ChainLink:
+                case BlockType.ChainLinkEnd: soft = 0.18f; return 0.25f;
+                default: soft = 0f; return 0f;
+            }
+        }
+
+        /// <summary>
+        /// The contact shadow of a model placed as WorldArt.Emit places it (origin, quarter turns, then swung by yaw):
+        /// a quad on the ground round the model's foot (WorldArt.Model.Foot), turned with it. The ContactShadow shader
+        /// darkens it as a box with rounded corners: darkest under the foot, fading out past it.
+        /// </summary>
+        void FootShadow(WorldArt.Model m, Vector3 origin, int turns, float yaw, byte b)
+        {
+            if (!_withContact) return;
+            float soft;
+            float dark = ContactShadow(b, out soft);
+            if (dark <= 0f) return;
+            // A bush's twigs splay out just above its base; only the dense base shades the ground, a little widened.
+            Vector4 foot = b == BlockType.Hedge ? m.Base : m.Foot;
+            float hx = foot.z, hz = foot.w;
+            if (b == BlockType.Hedge)
+            {
+                hx += BushGrow;
+                hz += BushGrow;
+            }
+            if (hx <= 0f && hz <= 0f) return;
+            float cy = Mathf.Cos(yaw), sy = Mathf.Sin(yaw);
+            Vector3 middle = Swing(WorldArt.TurnQuarter(new Vector3(foot.x, 0f, foot.y), turns), cy, sy);
+            Vector3 ax = Swing(WorldArt.TurnQuarter(Vector3.right, turns), cy, sy);
+            Vector3 az = Swing(WorldArt.TurnQuarter(Vector3.forward, turns), cy, sy);
+            Vector3 c = origin + middle + new Vector3(0f, ContactLift, 0f);
+            float round = Mathf.Min(Mathf.Min(hx, hz) * 0.7f, ContactRound);
+            Vector4 shape = new Vector4(hx - round, hz - round, round, soft);
+            float ex = hx + soft, ez = hz + soft;
+            Color32 col = new Color32(0, 0, 0, (byte)Mathf.RoundToInt(dark * 255f));
+            _contact.Reserve(4);
+            int i = _contact.Vertex(c - ax * ex - az * ez, col, new Vector2(-ex, -ez), shape, Vector4.zero);
+            _contact.Vertex(c - ax * ex + az * ez, col, new Vector2(-ex, ez), shape, Vector4.zero);
+            _contact.Vertex(c + ax * ex + az * ez, col, new Vector2(ex, ez), shape, Vector4.zero);
+            _contact.Vertex(c + ax * ex - az * ez, col, new Vector2(ex, -ez), shape, Vector4.zero);
+            _contact.Triangle(i, i + 1, i + 2);
+            _contact.Triangle(i, i + 2, i + 3);
+        }
+
+        /// <summary>Swings a point about the origin, clockwise seen from above (as WorldArt.Emit swings a model).</summary>
+        static Vector3 Swing(Vector3 p, float cy, float sy)
+        {
+            return new Vector3(p.x * cy + p.z * sy, p.y, p.z * cy - p.x * sy);
         }
 
         // ------------------------------------------------------------------ walls and props

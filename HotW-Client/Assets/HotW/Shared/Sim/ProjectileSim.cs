@@ -148,7 +148,7 @@ namespace HotW.Shared
             int tx = MathUtil.FloorToInt(x), tz = MathUtil.FloorToInt(z);
             hitX = tx;
             hitZ = tz;
-            if (map.BlocksProjectiles(tx, tz)) return true;
+            if (HitTile(map, tx, tz, x, z, dx, dz, 0f, 0, 0, maxDist, out t, out nx, out nz)) return true;
 
             int stepX = dx > 0f ? 1 : (dx < 0f ? -1 : 0);
             int stepZ = dz > 0f ? 1 : (dz < 0f ? -1 : 0);
@@ -164,9 +164,9 @@ namespace HotW.Shared
                 {
                     if (tMaxX > maxDist) return false;
                     tx += stepX;
-                    if (map.BlocksProjectiles(tx, tz))
+                    if (HitTile(map, tx, tz, x, z, dx, dz, tMaxX, -stepX, 0, maxDist, out t, out nx, out nz))
                     {
-                        t = tMaxX; hitX = tx; hitZ = tz; nx = -stepX; nz = 0;
+                        hitX = tx; hitZ = tz;
                         return true;
                     }
                     tMaxX += tDeltaX;
@@ -175,32 +175,98 @@ namespace HotW.Shared
                 {
                     if (tMaxZ > maxDist) return false;
                     tz += stepZ;
-                    if (map.BlocksProjectiles(tx, tz))
+                    if (HitTile(map, tx, tz, x, z, dx, dz, tMaxZ, 0, -stepZ, maxDist, out t, out nx, out nz))
                     {
-                        t = tMaxZ; hitX = tx; hitZ = tz; nx = 0; nz = -stepZ;
+                        hitX = tx; hitZ = tz;
                         return true;
                     }
                     tMaxZ += tDeltaZ;
                 }
                 else
                 {
-                    // Passing exactly through a tile corner.
+                    // Passing exactly through a tile corner. Only whole-tile hitboxes reach the corner; a smaller
+                    // box in the diagonal tile is tested once the ray is inside it.
                     float tc = tMaxX;
                     if (tc > maxDist || tc == float.MaxValue) return false;
-                    bool bx = map.BlocksProjectiles(tx + stepX, tz);
-                    bool bz = map.BlocksProjectiles(tx, tz + stepZ);
-                    bool bd = map.BlocksProjectiles(tx + stepX, tz + stepZ);
+                    bool bx = FullShot(map, tx + stepX, tz);
+                    bool bz = FullShot(map, tx, tz + stepZ);
+                    bool bd = FullShot(map, tx + stepX, tz + stepZ);
                     if (bx && bz) { t = tc; hitX = tx + stepX; hitZ = tz; nx = -stepX; nz = -stepZ; return true; }
                     if (bx) { t = tc; hitX = tx + stepX; hitZ = tz; nx = -stepX; nz = 0; return true; }
                     if (bz) { t = tc; hitX = tx; hitZ = tz + stepZ; nx = 0; nz = -stepZ; return true; }
                     if (bd) { t = tc; hitX = tx + stepX; hitZ = tz + stepZ; nx = -stepX; nz = -stepZ; return true; }
                     tx += stepX;
                     tz += stepZ;
+                    if (HitTile(map, tx, tz, x, z, dx, dz, tc, -stepX, -stepZ, maxDist, out t, out nx, out nz))
+                    {
+                        hitX = tx; hitZ = tz;
+                        return true;
+                    }
                     tMaxX += tDeltaX;
                     tMaxZ += tDeltaZ;
                 }
             }
             return false;
+        }
+
+        static bool FullShot(TileMap map, int tx, int tz)
+        {
+            if (!map.BlocksProjectiles(tx, tz)) return false;
+            float ox, oz, hx, hz;
+            map.ShotBox(tx, tz, out ox, out oz, out hx, out hz);
+            return hx >= 0.5f && hz >= 0.5f;
+        }
+
+        /// <summary>
+        /// Whether the ray, having entered tile (tx, tz) at tEnter through the face with normal (enx, enz), hits
+        /// the tile's hitbox: the whole tile, or the smaller box of a thin prop (TileMap.ShotBox).
+        /// </summary>
+        static bool HitTile(TileMap map, int tx, int tz, float x, float z, float dx, float dz, float tEnter,
+            int enx, int enz, float maxDist, out float t, out int nx, out int nz)
+        {
+            t = 0f;
+            nx = 0;
+            nz = 0;
+            if (!map.BlocksProjectiles(tx, tz)) return false;
+            float ox, oz, hx, hz;
+            map.ShotBox(tx, tz, out ox, out oz, out hx, out hz);
+            if (hx >= 0.5f && hz >= 0.5f)
+            {
+                t = tEnter; nx = enx; nz = enz;
+                return true;
+            }
+            float cx = tx + 0.5f + ox, cz = tz + 0.5f + oz;
+            return RayBox(x, z, dx, dz, cx - hx, cx + hx, cz - hz, cz + hz, maxDist, out t, out nx, out nz);
+        }
+
+        /// <summary>Slab test: the first t in [0, maxDist] where the ray meets the box, and the normal of that face.</summary>
+        static bool RayBox(float x, float z, float dx, float dz, float x0, float x1, float z0, float z1,
+            float maxDist, out float t, out int nx, out int nz)
+        {
+            t = 0f;
+            nx = 0;
+            nz = 0;
+            float tmin = 0f, tmax = maxDist;
+            int ax = 0, az = 0;
+            if (dx != 0f)
+            {
+                float a = (x0 - x) / dx, b = (x1 - x) / dx;
+                if (a > b) { float tmp = a; a = b; b = tmp; }
+                if (a > tmin) { tmin = a; ax = dx > 0f ? -1 : 1; az = 0; }
+                if (b < tmax) tmax = b;
+            }
+            else if (x <= x0 || x >= x1) return false;
+            if (dz != 0f)
+            {
+                float a = (z0 - z) / dz, b = (z1 - z) / dz;
+                if (a > b) { float tmp = a; a = b; b = tmp; }
+                if (a > tmin) { tmin = a; az = dz > 0f ? -1 : 1; ax = 0; }
+                if (b < tmax) tmax = b;
+            }
+            else if (z <= z0 || z >= z1) return false;
+            if (tmin > tmax) return false;
+            t = tmin; nx = ax; nz = az;
+            return true;
         }
 
         /// <summary>

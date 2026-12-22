@@ -1,0 +1,31 @@
+{
+  "sheet": "WestWoodWater.png",
+  "frameWidth": 256,
+  "frameHeight": 256,
+  "columns": 4,
+  "rows": 4,
+  "order": "top-left, row-major",
+  "frames": [
+    "Frames/water_00.png",
+    "Frames/water_01.png",
+    "Frames/water_02.png",
+    "Frames/water_03.png",
+    "Frames/water_04.png",
+    "Frames/water_05.png",
+    "Frames/water_06.png",
+    "Frames/water_07.png",
+    "Frames/water_08.png",
+    "Frames/water_09.png",
+    "Frames/water_10.png",
+    "Frames/water_11.png",
+    "Frames/water_12.png",
+    "Frames/water_13.png",
+    "Frames/water_14.png",
+    "Frames/water_15.png"
+  ],
+  "fps": 5,
+  "loop": true,
+  "tilesAcross": 8,
+  "filter": "Point",
+  "mipmaps": false
+}

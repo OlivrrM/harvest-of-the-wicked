@@ -75,10 +75,20 @@ public static class MapRenderer
             case BlockType.Bed: return 0xD8D2C4;
             case BlockType.Pillar: return 0xAAAAAA;
             case BlockType.Rubble: return 0x645F5A;
+            case BlockType.RuinWall: return 0x5A5550;
+            case BlockType.Mailbox: return 0xE0E0E0;
+            case BlockType.WheelieBin: return 0x2E4A2E;
+            case BlockType.Drum: return 0x4A5A6A;
+            case BlockType.FireDrum: return 0xFF7020;
+            case BlockType.Chair: return 0x9A9A9A;
+            case BlockType.CurbBag: return 0x202020;
+            case BlockType.Car: return 0x3070C0;
+            case BlockType.ChainLink:
+            case BlockType.ChainLinkEnd: return 0x101010;
         }
         switch (map.GroundAt(x, z))
         {
-            case GroundType.Grass: return 0x3C6E32;
+            case GroundType.Grass: return 0x700908; // West Wood's deep red grass
             case GroundType.Dirt: return 0x6E5A3C;
             case GroundType.Sand: return 0xC8B46E;
             case GroundType.Snow: return 0xDCE1EB;
@@ -89,6 +99,7 @@ public static class MapRenderer
             case GroundType.WoodFloor: return 0x8C643C;
             case GroundType.Water: return 0x28468C;
             case GroundType.Road: return 0x968264;
+            case GroundType.Lawn: return 0x9A2A1C;
             default: return 0x000000;
         }
     }

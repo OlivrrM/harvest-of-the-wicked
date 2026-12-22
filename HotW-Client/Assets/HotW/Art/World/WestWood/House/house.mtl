@@ -1,0 +1,5 @@
+newmtl building_house_1
+Kd 1 1 1
+illum 1
+map_Kd building_house_1.png
+map_d -imfchan m building_house_1.png

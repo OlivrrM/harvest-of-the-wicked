@@ -669,7 +669,7 @@ public sealed partial class Instance
         byte ground = Map.GroundAt(x, z);
         if (block == BlockType.Tree)
         {
-            SetTile(x, z, ground, BlockType.Stump, 0);
+            SetTile(x, z, ground, BlockType.Stump, (byte)TileMap.NaturalBiome(block, data)); // the stump keeps the tree's biome
             _regrow[idx] = Time + _gp.TreeRegrowSeconds;
             if (attacker is PlayerEntity p)
             {
@@ -700,7 +700,7 @@ public sealed partial class Instance
         if (attacker is PlayerEntity ap && Factions.IsPlayable(b.Faction)) DefendBuilding(b, ap);
         if (!wasOnFire && b.OnFire)
         {
-            // Faction names already start with "The": "The Verdant Kin House is burning!"
+            // Faction names already start with "The": "The Wicked House is burning!"
             string text = b.Faction == FactionId.None ? $"The {b.Name} is burning!" : $"{Factions.NameOf(b.Faction)} {b.Name} is burning!";
             BroadcastNotice(text, NoticeKind.Warning);
         }
@@ -742,7 +742,7 @@ public sealed partial class Instance
         _buildingDirty.Add(b.Id);
         for (int z = b.Z; z < b.Z + b.H; z++)
             for (int x = b.X; x < b.X + b.W; x++)
-                SetTile(x, z, Map.GroundAt(x, z), BlockType.Rubble, b.Faction);
+                if (b.FootprintContains(x, z)) SetTile(x, z, Map.GroundAt(x, z), BlockType.Rubble, b.Faction);
         // Everyone inside is thrown out; NPCs perish in the collapse.
         List<ServerEntity> inside = Entities.Values.Where(e => e.Space == b.Id).ToList();
         foreach (ServerEntity e in inside)
@@ -787,10 +787,11 @@ public sealed partial class Instance
     {
         for (int z = b.Z; z < b.Z + b.H; z++)
             for (int x = b.X; x < b.X + b.W; x++)
-                RestoreTile(Map.Index(x, z));
+                if (b.FootprintContains(x, z)) RestoreTile(Map.Index(x, z));
         b.Destroyed = false;
         b.Hp = b.MaxHp;
         _buildingDestroyedAt.Remove(b.Id);
+        if (Factions.IsPlayable(b.Faction)) _factionDirty = true;
         _buildingDirty.Add(b.Id);
         foreach (SpawnPoint sp in Layout.Spawns)
             if (sp.BuildingId == b.Id && sp.EntityId == 0) sp.RespawnAt = Math.Min(sp.RespawnAt, Time + 5);
@@ -807,7 +808,7 @@ public sealed partial class Instance
                 bool blocked = false;
                 for (int z = b.Z; z < b.Z + b.H && !blocked; z++)
                     for (int x = b.X; x < b.X + b.W && !blocked; x++)
-                        if (AnyEntityOnTile(x, z)) blocked = true;
+                        if (b.FootprintContains(x, z) && AnyEntityOnTile(x, z)) blocked = true;
                 if (!blocked) RebuildBuilding(b);
                 continue;
             }

@@ -15,6 +15,10 @@ namespace HotW.Client
     /// Player sets can have a clothing mask (a PNG with the same layout, "name_mask.png"): red pixels are
     /// clothing, which armour tints; one green pixel per cell sits just above the top centre of the head,
     /// where hats are drawn. Hat sets ("hat_melee_3" etc.) hold 4 Stand sprites: Down, Up, Left, Right.
+    ///
+    /// A player set with white clothing comes with a second set of the same layout, "name_unarmoured", drawn
+    /// while no armour is worn (see SpriteLibrary.Unarmoured). Armour then dyes the white clothing instead of
+    /// shifting its hue. Hats and the mask always come from the main set.
     /// </summary>
     [CreateAssetMenu(menuName = "HotW/Sprite Set", fileName = "NewSpriteSet")]
     public sealed class SpriteSet : ScriptableObject
@@ -104,13 +108,26 @@ namespace HotW.Client
         /// <summary>Where a hat sits on this sprite (local units from the pivot).</summary>
         public Vector2 HeadAnchor(Sprite s)
         {
-            if (s != null && HeadAnchors != null && HeadAnchors.Length > 0)
-            {
-                if (_cellOf == null) IndexCells();
-                int cell;
-                if (_cellOf.TryGetValue(s, out cell) && cell < HeadAnchors.Length) return HeadAnchors[cell];
-            }
+            return HeadAnchorAt(CellOf(s));
+        }
+
+        /// <summary>Where a hat sits on the sprite in a cell (see CellOf); the default head height if unknown.</summary>
+        public Vector2 HeadAnchorAt(int cell)
+        {
+            if (cell >= 0 && HeadAnchors != null && cell < HeadAnchors.Length) return HeadAnchors[cell];
             return new Vector2(0f, DefaultHeadHeight);
+        }
+
+        /// <summary>
+        /// The cell of the sheet a sprite of this set came from (row * columns + column, top row first), or -1.
+        /// Sheets with the same layout share cell numbers, so an unarmoured sheet can use its main sheet's anchors.
+        /// </summary>
+        public int CellOf(Sprite s)
+        {
+            if (s == null) return -1;
+            if (_cellOf == null) IndexCells();
+            int cell;
+            return _cellOf.TryGetValue(s, out cell) ? cell : -1;
         }
 
         /// <summary>

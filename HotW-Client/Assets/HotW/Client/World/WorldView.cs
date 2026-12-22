@@ -38,13 +38,19 @@ namespace HotW.Client
         readonly ChunkRenderer _chunks;
         readonly EntityViews _views;
         readonly BuildingRenderer _buildings;
+        readonly BuildingAttachments _attachments;
+        readonly FireSprites _fire;
         readonly EffectBatch _batch;
         readonly List<float> _aimXs = new List<float>(16);
         readonly List<float> _aimZs = new List<float>(16);
         readonly List<int> _gone = new List<int>();
 
         public readonly List<FloatingText> Popups = new List<FloatingText>();
+        /// <summary>The entity the interact key would use, or BenchTarget for the saw bench at BenchX, BenchZ.</summary>
         public int InteractTargetId;
+        /// <summary>InteractTargetId for a saw bench on an open deck (the server finds the bench itself).</summary>
+        public const int BenchTarget = -1;
+        public int BenchX, BenchZ;
         /// <summary>Inventory item slot holding the block being placed, or 0 when not building.</summary>
         public int BuildSlot;
         /// <summary>B: show every bag and belt slot instead of the first four.</summary>
@@ -71,6 +77,8 @@ namespace HotW.Client
             _chunks = new ChunkRenderer(World, buildingModels, _root.transform);
             _views = new EntityViews(_root.transform);
             _buildings = new BuildingRenderer(World, buildingModels, _root.transform);
+            _attachments = new BuildingAttachments(World, buildingModels, _root.transform);
+            _fire = new FireSprites(World, buildingModels);
             Effects = new EffectsManager(World, buildingModels);
             Projectiles = new ProjectileManager(World, Effects);
             _batch = new EffectBatch();
@@ -443,6 +451,7 @@ namespace HotW.Client
             bool attackHeld = InputEnabled && (inp.Primary || inp.Secondary) && weapon != null;
             _views.Update(World, Rig, now, attackHeld);
             _buildings.Update(Rig.Focus.x, Rig.Focus.z);
+            _attachments.Update(dt, PlayerX, PlayerZ, Rig.Focus.x, Rig.Focus.z);
             _chunks.Update(Rig.Focus.x, Rig.Focus.z, snap ? 40f : 4f);
             Effects.Update(dt, PlayerX, PlayerZ, Light.Interior);
             Projectiles.Update(dt);
@@ -479,11 +488,37 @@ namespace HotW.Client
                     InteractTargetId = e.Id;
                 }
             }
+            if (InteractTargetId == 0) FindBench();
             if (inp.Interact && InputEnabled && InteractTargetId != 0)
             {
                 InteractMsg im = new InteractMsg();
                 im.TargetId = InteractTargetId;
                 _net.Send(im);
+            }
+        }
+
+        /// <summary>A saw bench on an open deck within reach, when no one is nearer to talk to.</summary>
+        void FindBench()
+        {
+            const float Reach = 2.5f;
+            int x0 = Mathf.FloorToInt(PlayerX - Reach), x1 = Mathf.FloorToInt(PlayerX + Reach);
+            int z0 = Mathf.FloorToInt(PlayerZ - Reach), z1 = Mathf.FloorToInt(PlayerZ + Reach);
+            float best = Reach * Reach;
+            for (int z = z0; z <= z1; z++)
+            {
+                for (int x = x0; x <= x1; x++)
+                {
+                    if (!World.Map.InBounds(x, z) || World.Map.BlockAt(x, z) != BlockType.SawBench) continue;
+                    BuildingInfo b = World.BuildingAtFootprint(x, z);
+                    if (b == null || b.Destroyed || !BuildingKind.HasOpenDeck(b.Kind, b.Faction)) continue;
+                    float dx = x + 0.5f - PlayerX, dz = z + 0.5f - PlayerZ;
+                    float d = dx * dx + dz * dz;
+                    if (d > best) continue;
+                    best = d;
+                    InteractTargetId = BenchTarget;
+                    BenchX = x;
+                    BenchZ = z;
+                }
             }
         }
 
@@ -587,6 +622,7 @@ namespace HotW.Client
 
         public void LateUpdate()
         {
+            WorldArt.AnimateWater(Time.time);
             _batch.Begin(Rig.Cam);
             foreach (ClientEntity e in World.Entities.Values)
             {
@@ -598,7 +634,9 @@ namespace HotW.Client
                     Effects.GroundRing(_batch, e.X, e.Z, 0.5f + p * 0.7f, new Color(0.8f, 0.6f, 1f), 0.35f + 0.5f * p, EffectBatch.Additive);
                 }
             }
-            if (InteractTargetId != 0)
+            if (InteractTargetId == BenchTarget)
+                Effects.GroundRing(_batch, BenchX + 0.5f, BenchZ + 0.5f, 0.7f + 0.08f * Mathf.Sin(Time.time * 5f), new Color(1f, 0.9f, 0.4f), 0.7f, EffectBatch.Additive);
+            else if (InteractTargetId != 0)
             {
                 ClientEntity t = World.Find(InteractTargetId);
                 if (t != null)
@@ -612,6 +650,7 @@ namespace HotW.Client
                 Effects.GroundRing(_batch, PlayerX, PlayerZ, BuildRules.MaxPlaceDistance, new Color(1f, 1f, 1f), 0.15f, EffectBatch.Alpha);
             }
             Effects.LightGlows(_batch, Light.StaticLights, Light.Darkness, PlayerX, PlayerZ);
+            _fire.Draw(_batch, PlayerX, PlayerZ, Light.Darkness, Light.Indoors);
             Effects.Draw(_batch);
             Projectiles.Draw(_batch, Light);
             BuildingInfo inside = Light.Interior;
@@ -660,6 +699,7 @@ namespace HotW.Client
             _chunks.Dispose();
             _views.Dispose();
             _buildings.Dispose();
+            _attachments.Dispose();
             _batch.Dispose();
             Light.Dispose();
             if (_root != null) UnityEngine.Object.Destroy(_root);

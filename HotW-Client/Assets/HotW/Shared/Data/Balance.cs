@@ -48,6 +48,10 @@ namespace HotW.Shared
         public const float FinesseRegenFraction = 0.12f;
         /// <summary>Finesse comes back this much slower while swiping.</summary>
         public const float FinesseRegenWhileSwinging = 0.35f;
+        /// <summary>Seconds after a dash starts during which Finesse comes back slowly.</summary>
+        public const float FinesseDashRecovery = 3f;
+        /// <summary>Finesse regenerates this much slower during the recovery after a dash.</summary>
+        public const float FinesseRegenAfterDash = 0.2f;
 
         // ---- Deadeye: aiming narrows the arc shots fly within
         /// <summary>Seconds to lose all aim once right click is released.</summary>
@@ -101,7 +105,7 @@ namespace HotW.Shared
         /// <summary>Damage that must be dealt with a weapon type to gain one point in its stat.</summary>
         public static int ProficiencyToNext(int stat)
         {
-            return 40 + 20 * Math.Max(0, stat);
+            return 20 + 10 * Math.Max(0, stat);
         }
 
         /// <summary>Melee dash cooldown: square root of (cooldown * 10).</summary>
@@ -297,6 +301,22 @@ namespace HotW.Shared
             float h = (tier % 2 == 1 ? 1f : -1f) * (6f + 3.5f * tier);
             if (faction >= 0 && faction < FactionHueOffset.Length) h += FactionHueOffset[faction];
             return Math.Max(-45f, Math.Min(45f, h));
+        }
+
+        /// <summary>Saturation and brightness of the colour armour dyes white clothing with (see ArmourDye).</summary>
+        public const float ArmourDyeSaturation = 0.75f, ArmourDyeBrightness = 0.55f;
+
+        /// <summary>
+        /// The colour armour of a tier dyes a character's clothing when the player art has white clothing (art
+        /// with an unarmoured sheet, such as The Wicked), as 0xRRGGBB. It is the faction's colour turned by the
+        /// tier's hue shift (ArmourHue), at ArmourDyeSaturation and ArmourDyeBrightness. The clothing's shading
+        /// comes from the art, which is multiplied by this colour. No armour (tier 0) gives white.
+        /// </summary>
+        public static uint ArmourDye(int faction, int tier)
+        {
+            if (tier <= 0) return 0xFFFFFF;
+            float hue = MathUtil.HueOf(Factions.Get(faction).Color) + ArmourHue(faction, tier);
+            return MathUtil.FromHsv(hue, ArmourDyeSaturation, ArmourDyeBrightness);
         }
 
         public static string StatName(WeaponType t)

@@ -12,6 +12,8 @@ namespace HotW.Client
     {
         public const int CellSolid = 0, CellGlow = 1, CellRing = 2, CellDot = 3;
         public const int Alpha = 0, Additive = 1, Unmasked = 2;
+        /// <summary>Flame sprite sheets and the soft halo (see FireSprites); drawn with QuadUv.</summary>
+        public const int FlameBrazier = 3, FlameCampfire = 4, Bloom = 5;
         const int MaxVertices = 60000;
 
         sealed class Layer
@@ -24,7 +26,7 @@ namespace HotW.Client
             public Material Mat;
         }
 
-        readonly Layer[] _layers = new Layer[3];
+        readonly Layer[] _layers = new Layer[6];
         Vector3 _right = Vector3.right, _up = Vector3.up, _forward = Vector3.forward;
         public int Quads;
         public Vector3 CameraRight { get { return _right; } }
@@ -32,7 +34,7 @@ namespace HotW.Client
 
         public EffectBatch()
         {
-            Material[] mats = { HotWMaterials.Effect, HotWMaterials.EffectAdd, HotWMaterials.EffectFire };
+            Material[] mats = { HotWMaterials.Effect, HotWMaterials.EffectAdd, HotWMaterials.EffectFire, HotWMaterials.FlameBrazier, HotWMaterials.FlameCampfire, HotWMaterials.Bloom };
             for (int i = 0; i < _layers.Length; i++)
             {
                 Layer l = new Layer();
@@ -103,6 +105,48 @@ namespace HotW.Client
             l.T.Add(i + 3);
             Quads++;
         }
+
+        /// <summary>True when a layer can be drawn (the flame layers need their sheets).</summary>
+        public bool HasLayer(int layer)
+        {
+            return _layers[layer].Mat != null;
+        }
+
+        /// <summary>A quad from four corners (a, b, c, d: bottom left, top left, top right, bottom right) with its own UV rectangle.</summary>
+        public void QuadUv(Vector3 a, Vector3 b, Vector3 c, Vector3 d, float u0, float v0, float u1, float v1, Color32 col, int layer)
+        {
+            Layer l = _layers[layer];
+            if (l.Mat == null || l.V.Count + 4 > MaxVertices) return;
+            int i = l.V.Count;
+            l.V.Add(a);
+            l.V.Add(b);
+            l.V.Add(c);
+            l.V.Add(d);
+            l.U.Add(new Vector2(u0, v0));
+            l.U.Add(new Vector2(u0, v1));
+            l.U.Add(new Vector2(u1, v1));
+            l.U.Add(new Vector2(u1, v0));
+            l.C.Add(col);
+            l.C.Add(col);
+            l.C.Add(col);
+            l.C.Add(col);
+            l.T.Add(i);
+            l.T.Add(i + 1);
+            l.T.Add(i + 2);
+            l.T.Add(i);
+            l.T.Add(i + 2);
+            l.T.Add(i + 3);
+            Quads++;
+        }
+
+        /// <summary>A camera facing square with UVs 0..1 (the halo works its falloff out from them).</summary>
+        public void Halo(Vector3 p, float size, Color32 col)
+        {
+            Vector3 r = _right * (size * 0.5f), u = _up * (size * 0.5f);
+            QuadUv(p - r - u, p - r + u, p + r + u, p + r - u, 0f, 0f, 1f, 1f, col, Bloom);
+        }
+
+        public Vector3 CameraForward { get { return _forward; } }
 
         /// <summary>A triangle (solid cell only), for fans such as melee arcs.</summary>
         public void Triangle(Vector3 a, Vector3 b, Vector3 c, Color32 ca, Color32 cb, Color32 cc, int layer)

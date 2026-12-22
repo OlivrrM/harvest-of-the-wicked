@@ -4,8 +4,21 @@ namespace HotW.Shared
 {
     public static class Protocol
     {
-        /// <summary>Bump whenever the wire format changes; mismatched clients are refused.</summary>
-        public const int Version = 3;
+        /// <summary>
+        /// Bump whenever the wire format changes; mismatched clients are refused.
+        /// 5: block 23 (RuinWall), which older clients cannot draw.
+        /// 6: smaller block hitboxes (BlockDef.Half); older clients would predict movement differently.
+        /// 7: thinner tree trunks (0.3 tiles), for the same reason.
+        /// 8: hedges (bushes) no longer block walkers.
+        /// 9: FactionStateMsg carries each faction's standing and total buildings.
+        /// 10: village scenery blocks (well, campfire, fence, barn, shack, sedge, bin bag) and the saw bench interact (target -1).
+        /// 11: BuildingInfo carries a house style (shaped footprints); lawn ground, kerbside props, parked cars and
+        ///     chain-link fences, whose hitboxes may lie off the tile's middle.
+        /// 12: cars are two tiles wide and three long, the hitboxes of their -x column leaning the other way
+        ///     (Scenery.LeftColumnBit).
+        /// 13: a car's anchor may carry Scenery.SecondModelBit (the same bit), so only part tiles lean (LeftColumn).
+        /// </summary>
+        public const int Version = 13;
         public const string GameVersion = "0.3.0";
         public const int DefaultTcpPort = 7777;
         public const int DefaultWebSocketPort = 7778;

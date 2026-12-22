@@ -239,7 +239,7 @@ public sealed partial class Instance
             if (!IsEliminated(sp.Faction)) SpawnFromPoint(sp, free: true);
         }
         Log.Info($"Instance {Id} '{Name}' ready: seed {State.Seed}, age {Generation}, {Map.Width}x{Map.Height} tiles, " +
-                 $"{Layout.Buildings.Count} buildings, {_npcs.Count} NPCs ({sw.ElapsedMilliseconds} ms)");
+                 $"{Layout.Buildings.Count} buildings, {_npcs.Count} NPCs{(_gp.FactionNpcs ? "" : " (faction people are off: Gameplay.FactionNpcs)")} ({sw.ElapsedMilliseconds} ms)");
     }
 
     public void Save()
@@ -425,7 +425,7 @@ public sealed partial class Instance
                 continue;
             }
             _regrow.Remove(idx);
-            SetTile(x, z, Map.Ground[idx], BlockType.Tree, 0);
+            SetTile(x, z, Map.Ground[idx], BlockType.Tree, (byte)TileMap.NaturalBiome(BlockType.Stump, Map.Data[idx]));
         }
     }
 
@@ -506,7 +506,8 @@ public sealed partial class Instance
             FactionRuntime fr = _factions[f];
             int alive = _npcs.Count(n => n.Faction == f && n.Spawn != null);
             bool boss = _npcs.Any(n => n.Faction == f && n.Kind == EntityKind.Boss);
-            string state = fr.Eliminated ? "WIPED OUT" : $"{alive} defenders, population {(int)fr.Population}/{_gp.FactionPopulationMax}, boss {(boss ? "alive" : "slain")}";
+            int total = Layout.Buildings.Count(b => b.Faction == f);
+            string state = fr.Eliminated ? "WIPED OUT" : $"{alive} defenders, population {(int)fr.Population}/{_gp.FactionPopulationMax}, buildings {BuildingsStanding(f)}/{total}" + (boss ? ", boss alive" : "");
             if (f == FactionId.Hollow) state = $"{alive} hollowed, king {(boss ? "alive" : "slain")}";
             yield return $"{Factions.NameOf(f)}: {state}";
         }

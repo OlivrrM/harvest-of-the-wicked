@@ -5,7 +5,8 @@ namespace HotW.Shared
     public static class FactionId
     {
         public const int None = 0;
-        public const int Verdant = 1;
+        /// <summary>The Wicked, of West Wood.</summary>
+        public const int Wicked = 1;
         public const int Ashborn = 2;
         public const int Frostbound = 3;
         public const int Mirefolk = 4;
@@ -34,7 +35,10 @@ namespace HotW.Shared
         public ushort BossType;
     }
 
-    /// <summary>Placeholder faction content. Names, races and colours are meant to be redesigned.</summary>
+    /// <summary>
+    /// Faction content. Faction 1 (The Wicked, West Wood) follows the designer's documents; the others are
+    /// placeholders whose names, races and colours are meant to be redesigned.
+    /// </summary>
     public static class Factions
     {
         public static readonly FactionDef[] Defs = new FactionDef[FactionId.Count];
@@ -42,8 +46,10 @@ namespace HotW.Shared
         static Factions()
         {
             Def(FactionId.None, "Unaligned", "-", "-", "", GroundType.Dirt, 0xA0A0A0, false, "", 0);
-            Def(FactionId.Verdant, "The Verdant Kin", "Sylvan", "Gloomwood Forest",
-                "Elusive forest dwellers who tend the last green groves.", GroundType.Grass, 0x5FA040, true, "The Thornmother", EntityTypes.BossVerdant);
+            // The designer's: cloaked thugs with glowing red eyes, at home in West Wood, a creepy forest of black
+            // pines on deep red grass. Their colour is red.
+            Def(FactionId.Wicked, "The Wicked", "Wicked", "West Wood",
+                "Cloaked thugs with glowing red eyes, lurking deep in a forest of black pines and red grass.", GroundType.Grass, 0xC8191F, true, "The Thornmother", EntityTypes.BossWicked);
             Def(FactionId.Ashborn, "The Ashborn", "Cinderfolk", "Smouldering Wastes",
                 "Soot-skinned folk who live among the embers.", GroundType.Ash, 0xD0582A, true, "The Cinder Tyrant", EntityTypes.BossAshborn);
             Def(FactionId.Frostbound, "The Frostbound", "Rimeborn", "Frozen Reach",

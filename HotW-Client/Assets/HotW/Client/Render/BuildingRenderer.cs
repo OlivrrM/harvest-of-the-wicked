@@ -73,7 +73,14 @@ namespace HotW.Client
                 if (p != null)
                 {
                     Color tint = b.Faction > 0 ? TilePalette.Faction(b.Faction) : Color.white;
-                    WorldArt.Emit(_g, p.Model, p.Origin, p.Turns, p.MirrorX, p.MirrorZ, tint, Burn(b));
+                    WorldArt.Emit(_g, p.Model, p.Origin, p.Turns, p.MirrorX, p.MirrorZ, tint, Burn(b), p.Scale, Vector3.zero);
+                    if (BuildingKind.HasOpenDeck(b.Kind, b.Faction))
+                    {
+                        // The saw bench on the open deck, where the art notes put it.
+                        WorldArt.Model bench = WorldArt.Attachment("sawbench", b.Faction);
+                        if (bench != null)
+                            WorldArt.Emit(_g, bench, p.Origin, p.Turns, p.MirrorX, p.MirrorZ, tint, Burn(b), 1f, BenchOrigin(p));
+                    }
                 }
                 else
                 {
@@ -88,6 +95,12 @@ namespace HotW.Client
                 if (i < _g.PartCount) _g.ApplyTo(i, _filters[i].sharedMesh);
                 else _filters[i].sharedMesh.Clear();
             }
+        }
+
+        /// <summary>Where the saw bench stands in the sawmill model's own frame (from the art notes).</summary>
+        public static Vector3 BenchOrigin(WorldArt.BuildingPlacement p)
+        {
+            return p.End ? new Vector3(-1.6278f, 0.068f, -2.38f) : new Vector3(-2.3338f, 0.068f, -1.38f);
         }
 
         void AddPart()

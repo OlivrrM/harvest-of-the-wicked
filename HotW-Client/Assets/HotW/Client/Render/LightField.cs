@@ -12,6 +12,8 @@ namespace HotW.Client
         public float Intensity;
         /// <summary>0 = steady, otherwise the light flickers like a flame.</summary>
         public float Flicker;
+        /// <summary>True when the light's own flame sprites and soft halo stand in for the plain glow (FireSprites).</summary>
+        public bool NoGlow;
         public float Seed;
         /// <summary>Height of the flame/bulb (for glow sprites).</summary>
         public float Height;
@@ -27,13 +29,24 @@ namespace HotW.Client
         public const int Size = 96;
         const int EnclosureLimit = 1500;
 
-        static readonly Color DayAmbient = new Color(0.78f, 0.8f, 0.86f);
+        /// <summary>
+        /// Daylight: neutral for now, so by day art shows exactly as it was drawn (the art's previews are unlit).
+        /// The day grade below is off (saturation 1, haze 0); to make day gloomier, lower DaySaturation (0.55 drained
+        /// the colours to an overcast look), raise DayHaze (0.1 sank them into HazeColor) and dim DayAmbient
+        /// (0.86, 0.86, 0.9). The grade fades out as night falls and never touches flames, lamps or glows.
+        /// </summary>
+        static readonly Color DayAmbient = new Color(1f, 1f, 1f);
+        public const float DaySaturation = 1f, DayHaze = 0f;
+        static readonly Color HazeColor = new Color(0.2f, 0.21f, 0.23f);
         static readonly Color NightAmbient = new Color(0.15f, 0.17f, 0.27f);
         static readonly Color FullMoonAmbient = new Color(0.26f, 0.28f, 0.42f);
         static readonly Color InteriorAmbient = new Color(0.64f, 0.56f, 0.47f);
         static readonly Color TorchColor = new Color(1f, 0.64f, 0.32f);
         static readonly Color LampColor = new Color(1f, 0.82f, 0.52f);
         static readonly Color FireColor = new Color(1f, 0.45f, 0.16f);
+        /// <summary>Open braziers and ritual fires: a deep, smoky orange.</summary>
+        static readonly Color BrazierColor = new Color(1f, 0.56f, 0.26f);
+        static readonly Color CampfireColor = new Color(1f, 0.5f, 0.2f);
 
         readonly ClientWorld _world;
         readonly Texture2D _tex;
@@ -59,6 +72,16 @@ namespace HotW.Client
         public Color Ambient { get; private set; }
         public float Darkness { get; private set; }
         public List<LightSource> StaticLights { get { return _static; } }
+
+        /// <summary>
+        /// How far the evening's house lights have come on: 0 by day, 1 once every window is lit. Each window switches
+        /// on at its own point (WorldArt.WindowSwitch, 0.1 to 0.9 of this), so they come on one by one as darkness
+        /// passes 0.25 to 0.65 at dusk, and go out the same way at dawn. The WorldArt shader reads it as _HotWGrade.z.
+        /// </summary>
+        public static float WindowLights(float darkness)
+        {
+            return Mathf.Clamp01((darkness - 0.2f) * 2f);
+        }
 
         public LightField(ClientWorld world)
         {
@@ -119,6 +142,9 @@ namespace HotW.Client
                 amb = Color.Lerp(DayAmbient, night, dark);
             }
             Ambient = amb;
+            float day = Indoors ? 0f : 1f - dark;
+            Shader.SetGlobalVector("_HotWGrade", new Vector4(Mathf.Lerp(1f, DaySaturation, day), DayHaze * day, WindowLights(Darkness), 0f));
+            Shader.SetGlobalColor("_HotWHaze", HazeColor);
             for (int i = 0; i < _r.Length; i++)
             {
                 _r[i] = amb.r;
@@ -157,6 +183,7 @@ namespace HotW.Client
             _tex.Apply(false);
             Shader.SetGlobalTexture("_HotWLightTex", _tex);
             Shader.SetGlobalVector("_HotWLightRect", new Vector4(_ox, _oz, 1f / Size, 1f / Size));
+            Fog.Apply(fx, fz, !Indoors);
         }
 
         void Splat(LightSource l, double time, float scale)
@@ -209,18 +236,47 @@ namespace HotW.Client
                 for (int x = x0; x <= x1; x++)
                 {
                     byte b = map.Block[row + x];
-                    if (b != BlockType.Torch && b != BlockType.Lamppost) continue;
+                    if (b != BlockType.Torch && b != BlockType.Lamppost && b != BlockType.Campfire && b != BlockType.FireDrum) continue;
                     BlockDef d = TileDefs.Block(b);
                     LightSource l = new LightSource();
                     l.X = x + 0.5f;
                     l.Z = z + 0.5f;
                     l.Radius = d.LightRadius;
-                    bool torch = b == BlockType.Torch;
-                    l.Color = torch ? TorchColor : LampColor;
-                    l.Intensity = torch ? 1.1f : 1.0f;
-                    l.Flicker = torch ? 0.12f : 0.03f;
                     l.Seed = MathUtil.Hash01(3u, x, z) * 10f;
-                    l.Height = torch ? 0.82f : 1.64f;
+                    if (b == BlockType.Campfire)
+                    {
+                        // A ritual fire: one warm, low, restless light for the whole circle (the art notes).
+                        l.Color = CampfireColor;
+                        l.Intensity = 1.15f;
+                        l.Flicker = 0.1f;
+                        l.Height = 0.5f;
+                        l.NoGlow = FireSprites.HasFlames(map, x, z);
+                    }
+                    else if (b == BlockType.FireDrum)
+                    {
+                        // A burn barrel at the kerb: a low, smoky, restless orange.
+                        l.Color = BrazierColor;
+                        l.Intensity = 1.05f;
+                        l.Flicker = 0.12f;
+                        l.Height = 0.62f;
+                        l.NoGlow = FireSprites.HasFlames(map, x, z);
+                    }
+                    else if (b == BlockType.Torch)
+                    {
+                        l.Color = TorchColor;
+                        l.Intensity = 1.1f;
+                        l.Flicker = 0.12f;
+                        l.Height = 0.82f;
+                    }
+                    else
+                    {
+                        // A lamppost; drawn as an open brazier it flickers like the fire it is.
+                        l.NoGlow = FireSprites.HasFlames(map, x, z);
+                        l.Color = l.NoGlow ? BrazierColor : LampColor;
+                        l.Intensity = 1.0f;
+                        l.Flicker = l.NoGlow ? 0.1f : 0.03f;
+                        l.Height = 1.64f;
+                    }
                     _static.Add(l);
                 }
             }

@@ -37,3 +37,10 @@
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# The art agent's local workspace. It holds third-party reference images that must not be published;
+# finished art is copied into HotW-Client/Assets/HotW/Art.
+/HotW_ArtDirection/
+
+# Double-click shortcuts made for this machine (they hold absolute paths)
+/*.lnk

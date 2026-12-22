@@ -1,0 +1,4 @@
+newmtl wicked_camry
+Kd 1 1 1
+illum 1
+map_Kd wicked_camry.png

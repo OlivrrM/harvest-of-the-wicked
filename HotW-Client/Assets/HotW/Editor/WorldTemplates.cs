@@ -12,12 +12,14 @@ namespace HotW.EditorTools
     /// <summary>
     /// HotW > Art > Export World Model Templates writes the current placeholder world as starting points for
     /// world art, into Assets/HotW/Art/WorldTemplates:
-    ///  * an OBJ model of every block (tree.obj, door.obj...), every wall piece (stonewall_corner.obj...) and every
+    ///  * an OBJ model of every block (tree.obj, door.obj...), every wall piece (basewall_corner.obj...) and every
     ///    building (building_medic.obj, building_medic_end.obj...), at the exact size, position and facing the game
-    ///    expects (1 unit = 1 tile, origin at the centre of the tile or footprint on the ground, north = +z);
+    ///    expects (1 unit = 1 tile, origin at the centre of the tile or footprint on the ground, north = +z).
+    ///    Generated walls (rock, cracked and metal walls) are left out: the game shapes those itself;
     ///  * world.png, the colour palette all of them use (one pixel per colour), world_mask.png (green = glows)
     ///    and world.mtl, so they open textured in modelling programs;
-    ///  * ground_*.png at 32 pixels per tile, and ground_blend.png.
+    ///  * ground_*.png at 32 pixels per tile (the textures the game makes when a ground has no art), and
+    ///    ground_blend.png.
     /// Copy any of them into Assets/HotW/Art/World to try them in the game, or paint and model over them.
     /// </summary>
     public static class WorldTemplates
@@ -28,9 +30,9 @@ namespace HotW.EditorTools
 
         static readonly byte[] Blocks =
         {
-            BlockType.StoneWall, BlockType.Boulder, BlockType.Tree, BlockType.Stump, BlockType.LumberWall, BlockType.Door,
+            BlockType.Boulder, BlockType.Tree, BlockType.Stump, BlockType.LumberWall, BlockType.Door,
             BlockType.Torch, BlockType.BaseWall, BlockType.BuildingWall, BlockType.BuildingDoor, BlockType.InteriorWall,
-            BlockType.InteriorExit, BlockType.CrackedWall, BlockType.MetalWall, BlockType.Hedge, BlockType.Lamppost,
+            BlockType.InteriorExit, BlockType.Hedge, BlockType.Lamppost,
             BlockType.Crate, BlockType.Table, BlockType.SawBench, BlockType.Pillar, BlockType.Rubble, BlockType.Bed
         };
 
@@ -332,22 +334,9 @@ namespace HotW.EditorTools
         static int WriteGrounds()
         {
             int count = 0;
-            const int ppt = WorldGround.DefaultPixelsPerTile, size = ppt * 2;
             for (int g = 1; g < GroundType.Count; g++)
             {
-                Texture2D tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
-                Color32[] px = new Color32[size * size];
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        Color c = TilePalette.GroundAt((byte)g, x / ppt, y / ppt);
-                        float grain = 0.96f + MathUtil.Hash01(211u, x, y) * 0.08f;
-                        px[y * size + x] = new Color(c.r * grain, c.g * grain, c.b * grain, 1f);
-                    }
-                }
-                tex.SetPixels32(px);
-                tex.Apply();
+                Texture2D tex = GroundPlaceholders.Make((byte)g);
                 File.WriteAllBytes(Folder + "/ground_" + WorldArt.GroundKey((byte)g) + ".png", tex.EncodeToPNG());
                 Object.DestroyImmediate(tex);
                 count++;

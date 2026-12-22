@@ -20,6 +20,30 @@ public sealed partial class Instance
         return true;
     }
 
+    /// <summary>Admin: fells the nearest tree within 8 tiles as an axe would, leaving a stump that regrows.</summary>
+    public bool AdminChop(PlayerEntity p)
+    {
+        if (p.Space >= 0) return false;
+        int px = (int)MathF.Floor(p.X), pz = (int)MathF.Floor(p.Z);
+        int bestX = 0, bestZ = 0, best = int.MaxValue;
+        for (int dz = -8; dz <= 8; dz++)
+        {
+            for (int dx = -8; dx <= 8; dx++)
+            {
+                int x = px + dx, z = pz + dz;
+                if (!Map.InBounds(x, z) || x >= Layout.MainWidth || Map.BlockAt(x, z) != BlockType.Tree) continue;
+                int d = dx * dx + dz * dz;
+                if (d >= best) continue;
+                best = d;
+                bestX = x;
+                bestZ = z;
+            }
+        }
+        if (best == int.MaxValue) return false;
+        DamageTile(bestX, bestZ, p, 1000000, true);
+        return true;
+    }
+
     /// <summary>The building you are in, or the one whose door is nearest (within 40 tiles).</summary>
     public BuildingInfo AdminNearestBuilding(PlayerEntity p)
     {

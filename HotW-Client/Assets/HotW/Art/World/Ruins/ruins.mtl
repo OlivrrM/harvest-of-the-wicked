@@ -1,0 +1,14 @@
+newmtl crackedwall
+Kd 1 1 1
+illum 1
+map_Kd crackedwall.png
+
+newmtl metalwall
+Kd 1 1 1
+illum 1
+map_Kd metalwall.png
+
+newmtl ruinwall
+Kd 1 1 1
+illum 1
+map_Kd ruinwall.png

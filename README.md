@@ -2,7 +2,7 @@
 
 A top-down roguelike MMO RPG built to the design in `Brief.txt` and the follow-ups `Brief2.txt` and `Brief3.txt`.
 
-The current build is **Build 4**. The game shows the build at the top left of the screen. `CHANGELOG.md` lists what changed in each build and the choices to review.
+The current build is **Build 7**. The game shows the build at the top left of the screen. `CHANGELOG.md` lists what changed in each build and the choices to review.
 
 | Folder | What it is |
 |---|---|
@@ -12,6 +12,8 @@ The current build is **Build 4**. The game shows the build at the top left of th
 | `HotW-Server/tools/HotW.Bot/` | Headless bot client for load and regression tests. |
 
 ## Running it
+
+**Quick start on Windows:** double-click `HotW-Server/run-server.bat`. It builds the server from the latest code, then runs it from `src/HotW.Server/bin/Debug/net8.0`, where it keeps `server.json` and `data/`. Close any server that is already running first, or the build fails. Then run the client build in `HotW-Client/Builds/Windows/HotW.exe`. On the developer's machine, `Start Server` and `Start Client` shortcuts in the root folder point to these; shortcuts hold absolute paths, so they are not in the repository.
 
 ### 1. Server
 ```
@@ -65,24 +67,28 @@ Players can type `/help` in chat. Admins also get `/give`, `/equip`, `/spawn`, `
 - `/die`: die on the spot;
 - `/tpb medic`: go to one of your faction's buildings;
 - `/buildinghp 40`: set the nearest building's health;
-- `/place <item> <dx> <dz>`: put a wall, door or torch beside you.
+- `/place <item> <dx> <dz>`: put a wall, door or torch beside you;
+- `/unequip armour` (or `weapon`, `hat`, `chain`): take it off, for example to see a character without armour;
+- `/chop`: fell the nearest tree, leaving a stump that regrows.
 
 `/settime` moves the server clock forward, so timers such as building repair can finish early.
+
+Anyone can type `/fog` to see the fog settings, `/fog off`, `/fog on` or `/fog reset` to change them, or `/fog <start> <end> [strength]` to try their own (start and end in tiles from you, strength 0 to 1). They are kept on that computer, never sent to the server.
 
 ## Art
 
 For a complete brief for whoever makes the art, see `ART_GUIDE.md`. It covers the art direction, how the game shows art, the exact file formats and naming rules, and how to check art in the game.
 
-Faction 1 uses the player sheet and clothing mask for The Wicked. Other characters and world objects keep their placeholders until their art is added.
+Faction 1, The Wicked, has its own player art. Its home, West Wood, has its own pines, dead pines, stumps and bushes on deep red grass, and animated water with a mud outline along its shores. Its neighbourhood has the art agent's three houses with lawned front gardens and chain-link fencing, mailboxes, bins, drums, chairs, bags, both parked cars and burn barrels with animated fire. The houses' windows are dark by day and light up one by one at dusk, and fires and lit windows glow with a soft halo. Other characters and world objects keep their placeholders until their art is added.
 - **Sprites:** characters, creatures, loot, hats and item icons. These are pre-rendered or painted PNG sheets (see below).
 - **World:** blocks (walls, trees, doors, beds and so on) and buildings as low-poly models, and the ground as tiling textures (see **World art** below). Fire, sparks and bullets are still drawn by code.
 
 ### Every sprite and its file name
-Faction numbers: 1 Verdant Kin, 2 Ashborn, 3 Frostbound, 4 Mirefolk, 5 Dunewalkers. Each faction's biome has the same number.
+Faction numbers: 1 The Wicked (biome West Wood), 2 Ashborn, 3 Frostbound, 4 Mirefolk, 5 Dunewalkers. Each faction's biome has the same number. Only faction 1 is the designer's so far; the other names are placeholders.
 
 | What | File names | Notes |
 |---|---|---|
-| Players | `player_1` to `player_5` | Directional (8 columns). Add an optional clothing mask, `player_1_mask`, for the armour colour. |
+| Players | `player_1` to `player_5` | Directional (8 columns). Add an optional clothing mask, `player_1_mask`, for the armour colour, and optionally `player_1_unarmoured` (see step 4). |
 | Faction people | `guard_N`, `rifleman_N`, `mystic_N`, `sawyer_N`, `carpenter_N`, `quartermaster_N`, `elder_N` | N is the faction. Without `_N`, for example `guard`, one sheet serves all five factions. |
 | Faction leaders | `boss_1` to `boss_5` | |
 | The Hollow | `husk`, `hollowgunner`, `hollowseer`, `hollowking` | |
@@ -107,10 +113,14 @@ Faction numbers: 1 Verdant Kin, 2 Ashborn, 3 Frostbound, 4 Mirefolk, 5 Dunewalke
    - bolt and cast-release times.
    Re-importing the PNG keeps these values.
 4. **Clothing masks (armour colour):** add `player_1_mask.png` next to `player_1.png`. It must be the same size and layout as the sheet:
-   - red pixels mark the clothing, whose hue the worn armour shifts;
+   - red pixels mark the clothing, which the worn armour colours;
    - in every cell, one or two green pixels sit just above the top centre of the head, where the hat goes;
    - everything else is black.
    The export writes a mask template for every player sheet. A player sheet without a mask shows no armour colour, and hats sit at a default height.
+
+   Armour colours clothing in one of two ways:
+   - **White clothing (The Wicked):** paint the clothing white or grey in `player_1.png` and add `player_1_unarmoured.png`, the same sheet with the clothing in its own colour. Without armour the game shows the unarmoured sheet (The Wicked look black). With armour it shows the white sheet with the clothing multiplied by the armour's colour: the faction's colour turned by the tier's hue shift, at 75% saturation and 55% brightness (`Balance.ArmourDye`). Hats and the mask come from the main sheet.
+   - **Coloured clothing (no unarmoured sheet, as the placeholders):** armour shifts the clothing's hue a little per tier (`Balance.ArmourHue`).
 5. **Hats:** `hat_<melee|firearm|orb>_<tier>.png`, for example `hat_orb_3.png` (the item's art key). Each is one row of 4 square cells, Down, Up, Left and Right, each as big as a character cell. The point that rests on the head is the middle of the cell's width, a quarter of the way up from its bottom. The export writes all 30 hat templates.
 6. **Item icons** are plain square images; the inventory scales them to fit its slots.
 
@@ -150,14 +160,18 @@ World art goes in `Assets/HotW/Art/World`. Subfolders are fine, but every file n
 | File name | What it is | How it is placed |
 |---|---|---|
 | `tree`, `boulder`, `stump`, `crate`, `rubble` | Props | A random quarter turn for variety |
-| `stonewall`, `lumberwall`, `basewall`, `buildingwall`, `interiorwall`, `crackedwall`, `metalwall`, `hedge` | Walls | The plain name fits every case. Optional pieces are turned to fit their neighbours: `_post` (alone), `_end` (joins north), `_straight` (north to south), `_corner` (north and east), `_tee` (north, east and south) and `_cross`. |
+| `bush` | A hedge: undergrowth that only grows wild, mostly in clumps, and that walkers and shots pass through | Like a prop. Tried before `hedge` models, so a hedge is a bush wherever one exists (`bush_1` in West Wood) |
+| `lumberwall`, `basewall`, `buildingwall`, `interiorwall`, `crackedwall`, `metalwall`, `ruinwall`, `hedge` | Walls | The plain name fits every case. Optional pieces are turned to fit their neighbours: `_post` (alone), `_end` (joins north), `_straight` (north to south), `_corner` (north and east), `_tee` (north, east and south) and `_cross`. Cracked, metal and ruin walls and hedges with no model are shaped by the game, as below. |
 | `door` | A placed door | Made running east to west between walls; turned to fit its wall |
 | `bed` | A bed | Head to the north; turned so the head is against its wall |
 | `buildingdoor` | The door tile of a building that has no model | Outside facing south |
 | `torch`, `lamppost`, `table`, `sawbench`, `pillar`, `interiorexit` | Other blocks | As made |
 
+**Walls the game shapes:** rock walls (`stonewall`, the outcrops and the edge of the world) take no models, and cracked, metal and ruin walls and hedges are shaped the same way wherever they have none. Neighbouring wall tiles join into one mass with leaning sides, a bevelled top, cut outer corners and an outline that wanders a little off the tile edges. Rock is rough, with ledges, kinks, bumps, faceted tops and humps; the masonry walls are bevelled blocks. Walls collide per whole tile. The shapes are set by `WallStyle` in `Client/Render/ChunkMeshBuilder.Walls.cs`.
+- **Wall textures:** `stonewall.png` (and likewise `crackedwall.png`, `metalwall.png`, `ruinwall.png`, `hedge.png`) covers the faces of the walls the game shapes, at 32 pixels per tile: sides as seen from the side they face, tops from above. It should tile seamlessly. Without one, the faces are plain placeholder colours. Tiles Across is on `Assets/HotW/Resources/HotW/WorldArt/Surfaces/<name>.asset`. The same file is also the texture of that wall's models, if it has any.
+
 Add an ending for versions; the most specific one that exists is used:
-- `_<faction>` for one faction, such as `basewall_2` (faction numbers above; the Hollow is 7);
+- `_<faction>` for one faction, such as `basewall_2` (faction numbers above; the Hollow is 7). For trees, stumps, boulders, bushes and hedges it means that faction's biome: `tree_1` and `stump_1` are West Wood's, wherever they grow in it (on grass or on dirt patches);
 - `_<ground>` for one ground, such as `tree_snow` for trees growing on snow;
 - `_v2`, `_v3` and so on for variants, picked at random per tile, such as `tree_v2`.
 
@@ -167,7 +181,7 @@ A building model replaces the building's walls and roof. It chars as the buildin
 
 | Kind | Footprint (x by z tiles) |
 |---|---|
-| `keep` (door always south) | 10 × 7 |
+| `keep` (door always south; only the Hollow's lair uses it for now) | 10 × 7 |
 | `hall` | 8 × 6 |
 | `sawmill`, `medic` | 7 × 5 |
 | `workshop`, `quartermaster` | 6 × 5 |
@@ -179,18 +193,20 @@ A building model replaces the building's walls and roof. It chars as the buildin
 - **`_<faction>` endings** work here too, such as `building_house_3` or `building_house_end_3`. Abandoned houses have no faction.
 
 **Ground**
-- **Textures:** `ground_<name>.png` for `grass`, `dirt`, `sand`, `snow`, `ash`, `mud`, `blight`, `stone`, `woodfloor`, `water` and `road`. Each covers 32 pixels per tile by default and should tile seamlessly.
-- **Edges:** where two grounds meet, the higher priority spills over the lower one with a ragged edge.
-  - `ground_blend.png`, a greyscale image, shapes that edge; without one, the game uses its own noise.
-  - Natural grounds blend. Roads, paving, floors and water keep straight edges.
+- **Textures:** `ground_<name>.png` for `grass`, `dirt`, `sand`, `snow`, `ash`, `mud`, `blight`, `stone`, `woodfloor`, `water` and `road`. Each covers 32 pixels per tile by default and should tile seamlessly. `grass` is West Wood's deep red grass; it grows nowhere else. Every other ground looks the same in every biome: `road` paves faction plazas and the paths to them, and `stone` covers ruin floors, keep interiors and the rocky ground of factions 2 and 3. A ground without a texture gets a plain one the game makes in its placeholder colour.
+- **Edges:** where two grounds meet, the higher priority spills over the lower one and fades out into it over most of a tile, in clumps. Its bright details (blades, pebbles, cobbles) last longest; the game finds them by comparing each pixel with those around it, so no extra image is needed.
+  - `ground_blend.png`, a greyscale image, shapes where the edge wanders; without one, the game uses its own noise.
+  - Natural grounds, stone and roads blend. Wood floors keep straight edges on every side. Water is level with the land, and the land around it keeps a short, crisp edge over it, close to the real tile edge.
   - Default priority, lowest first: dirt, mud, sand, ash, grass, snow, blight, road, stone, wood floor.
+  - How far the fade reaches is `BlendSoftness`, and how much bright details count is `BlendRelief`, both in `Client/Render/WorldArt.cs`.
+- **Shadows:** trees, boulders, bushes and other props darken the ground around them with a soft, round shadow, set per block in `PropShadow` in `Client/Render/ChunkMeshBuilder.cs`. Each also stands in a tight, dark contact shadow shaped like its foot, set per block in `ContactShadow` in the same file and drawn by `ContactShadow.shader`.
 - **Settings:** Priority, Blend Edges and Tiles Across are on each `Assets/HotW/Resources/HotW/WorldArt/Ground/<name>.asset`.
 
 **Settings on a model's asset** (kept when the model is re-imported)
 
 | Setting | Use it when |
 |---|---|
-| Scale, Offset | The model came in the wrong size or position (the Console line gives its size in tiles) |
+| Scale, Offset | The model came in the wrong size or position (the Console line gives its size in tiles), or should look bigger: West Wood's trees are at 1.3, so their canopies spread over the next tiles |
 | Quarter Turns | It faces the wrong way |
 | Mirror X | It came in back to front |
 | Flip Faces | It came in inside out: you see the far walls through the near ones |
@@ -211,7 +227,7 @@ Fire, sparks and other effects are still drawn by code in `HotW-Client/Assets/Ho
 - **Faction rotation:** each account's 5 characters follow the fixed faction order. Death locks the character and moves you to the next faction; eliminated factions are skipped. You cannot damage your own faction. When the rotation comes back to a character that died, it wakes up beside a bed in its faction's medic building.
 - **Civilians:** hurting another faction makes you hostile; after 5 minutes without doing so you are a civilian again. Most guards ignore civilians.
 - **Weapons:** each weapon type spends its own resource, shown in the bar under HP (maximum 10 + the stat).
-  - **Melee:** swipe and dash. Each dash spends Finesse.
+  - **Melee:** swipe and dash. Each dash needs its own right click (holding does not repeat it) and spends Finesse. For 3 seconds after a dash, Finesse refills at a fifth of its usual speed.
   - **Firearms:** drag-to-load ammo, scope camera shift and an aim arc and line shown only while aiming, with slower movement while aiming.
     - Shots spread within an arc that narrows as you aim; Deadeye and the gun class set how fast and how far.
     - Damage grows with the distance a bullet flies.
@@ -221,18 +237,24 @@ Fire, sparks and other effects are still drawn by code in `HotW-Client/Assets/Ho
   - Tier requirement: stat ≥ (tier−1)×10.
   - Dash cooldown: √(cooldown×10).
 - **Stats:** Lifeblood (+2 HP each on a 50 HP base), Invocation, Finesse, Deadeye, Quickness (+0.5% speed each) and Hardiness (−0.5% damage taken each).
+  - Invocation, Finesse and Deadeye train by dealing damage with orbs, melee weapons and firearms: each point takes 20 + 10 × the current stat in damage.
+- **Cooldown bars:** small bars under your character show the weapon (cooldowns of 0.3 s or more), dash and chain ability cooldowns.
 - **Levels:** 100 XP for level 2, doubling each level, with +1 to all stats per level.
 - **Equipment and bags:** Weapon, Armour, Hat and Chain slots.
-  - Armour tints your clothes by tier.
+  - Armour colours your clothes by tier. The Wicked are black without armour.
   - Hats show on your head and boost one weapon type.
   - Tier 5+ chains have a Space ability.
   - Items live in up to 2 bags and 2 pouch belts of 4 slots each.
 - **World:**
-  - Tile world split into 5 biomes, each with a faction base and a boss. Bases have a central plaza with small roads to every door, and no walls unless `BaseWalls` is set in `server.json`. No roads link the bases.
+  - Tile world split into 5 biomes, each with a faction base. Faction bases have no boss for now; some factions will get one later. Each base is a small village in a clearing in the woods, with no walls unless `BaseWalls` is set in `server.json`. No roads link the bases.
+    - The Wicked's village is a neighbourhood laid out like an American suburb, after the art agent's street preview. It is small, two houses for each house model (5 to 7 for now), so it grows only as house models are added. One-tile gravel streets with a shaded edge: a short main street and often one side street, ending in a turning circle or a dead end. Houses stand 2 tiles apart in runs of at most 3, seldom straight across the street from one another, with woods between the runs and close behind the houses, and now and then one alone in the trees down a track. Each house faces the street over a small front garden: lawn behind a chain-link fence with gaps, a 1-tile walk to the door and a mailbox on the verge. Bins, drums, chairs and bushes stand about, with 2 or 3 parked cars (the pickup and the sedan taking turns), and burn barrels stand in front of the gaps between houses. House lights are off by day and come on one window at a time around dusk. For now it has only houses: no medic, sawmill, workshop, quartermaster or hall, so dead Wicked wake up on the main street.
+    - Other factions' villages have a narrow, ragged plaza round a well, buildings facing it with short roads to their doors, and dirt trails out into the trees.
+  - **Faction people are off for now,** until they have their own art: no guards, riflemen, mystics or vendors spawn in any village, so there is no trading. Pests and the Hollow still spawn. Set `FactionNpcs` to `true` in the `Gameplay` section of `server.json` to bring them back. While they are off, populations never drain, so no faction can be wiped out.
   - Each biome has its own pests and its own drop affinities. Loot tier follows the enemy's level. Enemies leave their loot in their remains; players' drops make a bag.
   - Day, night and full moon cycle; pests spawn more at night and most under a full moon.
   - Pests spawn at least 12 tiles from a faction base and full-moon creatures at least 36. Pests never hunt anyone inside a base, so standing in your own base is safe from them.
-  - A faction's population refills the people it loses: 1 every 2 minutes, or 1 every 30 seconds once no player of another faction has attacked it for 2 minutes.
+  - A faction's population refills the people it loses: 1 every 2 minutes, or 1 every 30 seconds once no player of another faction has attacked it for 2 minutes. It stops refilling while all of the faction's buildings are in ruins.
+  - **Wiping out a faction:** destroy all of its buildings and its population: an empty population pool and none of its people alive. Buildings are rebuilt 20 minutes after they fall, so they must all be down at once. Admins can test this with `/ruin <faction> [people]`.
   - Reputation runs from −1000 to 1000.
   - Trees can be chopped and regrow. Lumber can be placed to build.
   - Inside an enclosed space, everything outside it is blanked.
@@ -240,7 +262,7 @@ Fire, sparks and other effects are still drawn by code in `HotW-Client/Assets/Ho
   - Other factions can damage and destroy a building. A damaged building shows a health bar, its guards come for the attacker, and its faction's players are warned.
   - Below 50% HP a building burns. Inside a burning building the room is on fire, you take damage, and the area outside the room shows flames.
   - At 0 it collapses into rubble, and it is rebuilt after 20 minutes. Damage starts to repair 3 minutes after the last hit.
-  - Each base has a medic building with beds, where dead characters wake up when they return.
+  - Each base has a medic building with beds, where dead characters wake up when they return. The Wicked have none for now and wake up on their main street.
 - **Animation:** two frames per action, following every timing rule in the brief. Only players have directional sprites.
 - **UI:** Doom-style status panel with the game rendered above it. It shows:
   - HP bar, the weapon's resource bar under it and a thin proficiency bar;
@@ -262,5 +284,5 @@ Fire, sparks and other effects are still drawn by code in `HotW-Client/Assets/Ho
   - HUD margins for the TV safe area.
 - **Untested:** WebGL (build support is not installed here), Android, Mac and Linux. Build menus exist for all of them.
 - **Passwords:** sent unencrypted over plain TCP. For a public server, put WebSocket behind a TLS reverse proxy (wss) and set `TrustedProxies`.
-- **Art:** Faction 1 has a custom player sprite. See **Art** above for the remaining placeholders and how to replace them. The game still draws effects and bullets in code.
+- **Art:** Faction 1 has custom player sprites, and West Wood has its trees and stumps. See **Art** above for the remaining placeholders and how to replace them. The game still draws effects and bullets in code.
 - **Settings format:** project settings are still in Unity's default binary/mixed format. Running **HotW > Setup Project** from the editor menu switches them to text, which can't be done in batch mode.

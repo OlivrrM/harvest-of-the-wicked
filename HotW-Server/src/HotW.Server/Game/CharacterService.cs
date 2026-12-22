@@ -233,7 +233,7 @@ public sealed class CharacterService
 
     /// <summary>
     /// Every character starts with one bag (four slots) and a faction kit, already equipped:
-    ///   Verdant: tier 1 melee weapon and tier 1 armour.
+    ///   The Wicked: tier 1 melee weapon and tier 1 armour.
     ///   Ashborn: tier 1 orb and tier 1 orb hat.
     ///   Frostbound, Mirefolk, Dunewalkers: placeholders until their kits are decided.
     /// </summary>
@@ -246,7 +246,7 @@ public sealed class CharacterService
         ItemRecord revolver = new() { Id = Items.OldRevolver, Count = 1, Ammo = (ushort)Items.Get(Items.OldRevolver).AmmoCapacity };
         switch (c.Faction)
         {
-            case FactionId.Verdant:
+            case FactionId.Wicked:
                 c.Slots[InventoryLayout.Weapon] = new ItemRecord { Id = Items.RustedBlade, Count = 1 };
                 c.Slots[InventoryLayout.Armour] = new ItemRecord { Id = Items.ArmourId(1), Count = 1 };
                 break;

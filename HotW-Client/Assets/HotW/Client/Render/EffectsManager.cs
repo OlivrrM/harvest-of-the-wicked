@@ -315,7 +315,14 @@ namespace HotW.Client
                 while (acc >= 1f)
                 {
                     acc -= 1f;
-                    float x = b.X + Random.Range(0.2f, b.W - 0.2f), z = b.Z + Random.Range(0.2f, b.H - 0.2f);
+                    float x = 0f, z = 0f;
+                    for (int tries = 0; tries < 4; tries++)
+                    {
+                        // A house shaped as an L or a T leaves corners of its rectangle as yard: no flames there.
+                        x = b.X + Random.Range(0.2f, b.W - 0.2f);
+                        z = b.Z + Random.Range(0.2f, b.H - 0.2f);
+                        if (b.FootprintContains(Mathf.FloorToInt(x), Mathf.FloorToInt(z))) break;
+                    }
                     float y = BuildingRenderer.RoofHeightAt(_buildingModels, b, x, z);
                     Flame(new Vector3(x, y, z), 1f + severity * 0.6f, EffectBatch.Additive);
                     if (Random.value < 0.35f)
@@ -432,7 +439,7 @@ namespace HotW.Client
             for (int i = 0; i < lights.Count; i++)
             {
                 LightSource l = lights[i];
-                if (l.Height <= 0f) continue;
+                if (l.Height <= 0f || l.NoGlow) continue;
                 if (Mathf.Abs(l.X - fx) > 30f || Mathf.Abs(l.Z - fz) > 30f) continue;
                 float f = 1f + Mathf.Sin(_time * 12f + l.Seed) * l.Flicker * 1.5f;
                 Color32 c = C32(l.Color, strength * 0.55f * f);

@@ -88,6 +88,10 @@ namespace HotW.Shared
         public float Focus;
         /// <summary>Seconds of stun left: a stunned combatant can neither move nor attack.</summary>
         public float Stun;
+        /// <summary>Right click has been held since the last dash: a player must release it before dashing again.</summary>
+        public bool DashLatch;
+        /// <summary>Seconds left of the slow Finesse recovery after a dash.</summary>
+        public float FinesseWait;
 
         public bool IsDashing { get { return DashTime > 0f; } }
 
@@ -108,6 +112,8 @@ namespace HotW.Shared
             w.WriteFloat(Finesse);
             w.WriteFloat(Focus);
             w.WriteFloat(Stun);
+            w.WriteByte((byte)(DashLatch ? 1 : 0));
+            w.WriteFloat(FinesseWait);
         }
 
         public static PlayerSimState Read(PacketReader r)
@@ -128,6 +134,8 @@ namespace HotW.Shared
             s.Finesse = r.ReadFiniteFloat();
             s.Focus = r.ReadFiniteFloat();
             s.Stun = r.ReadFiniteFloat();
+            s.DashLatch = r.ReadByte() != 0;
+            s.FinesseWait = r.ReadFiniteFloat();
             return s;
         }
     }
@@ -197,6 +205,7 @@ namespace HotW.Shared
             s.AttackCooldown = Math.Max(0f, s.AttackCooldown - dt);
             s.DashCooldown = Math.Max(0f, s.DashCooldown - dt);
             s.Flags = 0;
+            if (!input.HasSecondary) s.DashLatch = false;
 
             if (s.Stun > 0f)
             {
@@ -233,9 +242,16 @@ namespace HotW.Shared
                     case WeaponType.Melee:
                     {
                         float dashCost = Balance.DashCost(w.Tier);
-                        if (input.HasSecondary && w.Tier > 1 && s.DashCooldown <= 0f && (!ctx.UsesResources || s.Finesse >= dashCost))
+                        // Players press right click once per dash; holding it does not repeat (NPC AI is exempt).
+                        bool dashPressed = input.HasSecondary && !(ctx.UsesResources && s.DashLatch);
+                        if (dashPressed && w.Tier > 1 && s.DashCooldown <= 0f && (!ctx.UsesResources || s.Finesse >= dashCost))
                         {
-                            if (ctx.UsesResources) s.Finesse -= dashCost;
+                            if (ctx.UsesResources)
+                            {
+                                s.Finesse -= dashCost;
+                                s.DashLatch = true;
+                                s.FinesseWait = Balance.FinesseDashRecovery;
+                            }
                             s.DashTime = Balance.DashDuration;
                             s.DashAngle = aim;
                             s.DashCooldown = Balance.DashCooldownFor(w.Cooldown);
@@ -365,7 +381,10 @@ namespace HotW.Shared
             s.Focus = Math.Max(0f, s.Focus - dt / Balance.FocusLossTime);
         }
 
-        /// <summary>Invocation comes back a second after the last orb shot; Finesse comes back slower while swiping.</summary>
+        /// <summary>
+        /// Invocation comes back a second after the last orb shot. Finesse comes back slower while swiping, and much
+        /// slower for a few seconds after a dash.
+        /// </summary>
         static void Regenerate(ref PlayerSimState s, SimContext ctx, bool swinging, float dt)
         {
             if (!ctx.UsesResources) return;
@@ -373,6 +392,11 @@ namespace HotW.Shared
             else s.Mana += ctx.ManaMax * Balance.ManaRegenFraction * dt;
             float fin = ctx.FinesseMax * Balance.FinesseRegenFraction * dt;
             if (swinging) fin *= Balance.FinesseRegenWhileSwinging;
+            if (s.FinesseWait > 0f)
+            {
+                s.FinesseWait = Math.Max(0f, s.FinesseWait - dt);
+                fin *= Balance.FinesseRegenAfterDash;
+            }
             s.Finesse += fin;
             if (s.Mana > ctx.ManaMax) s.Mana = ctx.ManaMax;
             if (s.Finesse > ctx.FinesseMax) s.Finesse = ctx.FinesseMax;

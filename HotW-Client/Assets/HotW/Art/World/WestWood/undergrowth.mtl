@@ -1,0 +1,10 @@
+newmtl bush_1
+Kd 1 1 1
+illum 1
+map_Kd bush_1.png
+map_d -imfchan m bush_1.png
+
+newmtl boulder_1
+Kd 1 1 1
+illum 1
+map_Kd boulder_1.png

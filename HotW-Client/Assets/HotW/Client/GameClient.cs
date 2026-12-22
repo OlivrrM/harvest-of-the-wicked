@@ -238,6 +238,12 @@ namespace HotW.Client
         public void SendChat(string text)
         {
             if (string.IsNullOrEmpty(text)) return;
+            if (Fog.IsCommand(text))
+            {
+                // A setting of this computer's own: it never goes to the server.
+                AddChat(Fog.Command(text), new Color(1f, 0.9f, 0.55f));
+                return;
+            }
             ChatSendMsg c = new ChatSendMsg();
             c.Text = text.Length > Protocol.MaxChatLength ? text.Substring(0, Protocol.MaxChatLength) : text;
             Send(c);

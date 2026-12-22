@@ -74,7 +74,7 @@ public static class Loot
     /// <summary>
     /// How likely each kind of item is to drop in a biome (biome = faction id; pests use the biome they live in,
     /// the Hollow and anything else get an even spread), at a tier.
-    ///   Verdant (1): plenty of low-tier melee, good high-tier firearms, armour at every tier, hats mostly at high tiers.
+    ///   The Wicked (1): plenty of low-tier melee, good high-tier firearms, armour at every tier, hats mostly at high tiers.
     ///   Ashborn (2): almost only orbs, hats at every tier, armour at every tier but rarer.
     ///   Frostbound, Mirefolk, Dunewalkers (3-5): placeholders until their affinities are designed.
     /// </summary>
@@ -82,7 +82,7 @@ public static class Loot
     {
         switch (biome)
         {
-            case FactionId.Verdant:
+            case FactionId.Wicked:
                 switch (kind)
                 {
                     case Kind.Melee: return tier <= 2 ? 5f : tier == 3 ? 1.5f : 0.6f;

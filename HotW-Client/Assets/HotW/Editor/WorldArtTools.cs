@@ -18,6 +18,9 @@ namespace HotW.EditorTools
     ///    name_mask.png beside a texture: red shows the owning faction's colour, green glows in the dark.
     ///  * Ground textures: ground_grass.png and so on, baked into WorldGround assets in
     ///    Resources/HotW/WorldArt/Ground. ground_blend.png shapes the ragged edges between grounds.
+    ///  * Wall surfaces: stonewall.png (or crackedwall, metalwall, ruinwall, hedge.png) is also baked into a
+    ///    WorldGround asset in Resources/HotW/WorldArt/Surfaces: the texture that wall's faces repeat across when
+    ///    the game shapes it (always for rock; for the others only while they have no models).
     /// Textures are imported pixel for pixel (point filtering, no mipmaps or compression) and kept readable so
     /// the game can pack them into one atlas.
     /// </summary>
@@ -26,6 +29,7 @@ namespace HotW.EditorTools
         public const string ArtFolder = "Assets/HotW/Art/World";
         public const string ModelSetFolder = "Assets/HotW/Resources/HotW/WorldArt/Models";
         public const string GroundSetFolder = "Assets/HotW/Resources/HotW/WorldArt/Ground";
+        public const string SurfaceSetFolder = "Assets/HotW/Resources/HotW/WorldArt/Surfaces";
         const string MaskSuffix = "_mask";
         const string GroundPrefix = "ground_";
         static readonly string[] ModelExtensions = { ".fbx", ".obj", ".dae", ".3ds", ".dxf", ".blend" };
@@ -78,6 +82,14 @@ namespace HotW.EditorTools
             return IsTexture(path) && n.StartsWith(GroundPrefix) && !n.EndsWith(MaskSuffix);
         }
 
+        /// <summary>A texture named after a wall the game can shape (stonewall.png...): that wall's surface.</summary>
+        static bool IsSurface(string path)
+        {
+            if (!IsTexture(path)) return false;
+            int block = WorldArt.BlockOf(NameOf(path));
+            return block > 0 && WorldArt.ShapedWall((byte)block);
+        }
+
         // ------------------------------------------------------------------ import settings
 
         /// <summary>Exported templates get the same import settings (pixel-sharp, no material files) but are never baked.</summary>
@@ -88,6 +100,24 @@ namespace HotW.EditorTools
 
         void OnPreprocessTexture()
         {
+            if (assetPath.Replace('\\', '/').StartsWith("Assets/HotW/Resources/HotW/Effects/"))
+            {
+                // Flame sprite sheets (see FireSprites) and the water's animation sheet (WorldArt.LoadWater): pixel for
+                // pixel, whole, uncompressed.
+                TextureImporter fi = (TextureImporter)assetImporter;
+                fi.textureType = TextureImporterType.Advanced;
+                fi.spriteImportMode = SpriteImportMode.None;
+                fi.filterMode = FilterMode.Point;
+                fi.mipmapEnabled = false;
+                fi.wrapMode = TextureWrapMode.Clamp;
+                fi.textureFormat = TextureImporterFormat.AutomaticTruecolor;
+                fi.npotScale = TextureImporterNPOTScale.None;
+                fi.alphaIsTransparency = false;
+                fi.isReadable = false;
+                fi.anisoLevel = 0;
+                fi.maxTextureSize = 1024;
+                return;
+            }
             if (!InArt(assetPath) && !InTemplates(assetPath)) return;
             TextureImporter ti = (TextureImporter)assetImporter;
             ti.textureType = TextureImporterType.Advanced;
@@ -137,6 +167,13 @@ namespace HotW.EditorTools
                     textures = true;
                     changed = true;
                 }
+                else if (IsSurface(p))
+                {
+                    // Also a model texture (crackedwall.png textures crackedwall_*.obj), so models are relinked too.
+                    BakeSurface(p);
+                    textures = true;
+                    changed = true;
+                }
                 else if (IsTexture(p))
                 {
                     textures = true;
@@ -158,6 +195,13 @@ namespace HotW.EditorTools
             if (IsGround(path))
             {
                 string asset = GroundSetFolder + "/" + NameOf(path).Substring(GroundPrefix.Length) + ".asset";
+                if (File.Exists(asset)) AssetDatabase.DeleteAsset(asset);
+                textures = true;
+                return true;
+            }
+            if (IsSurface(path))
+            {
+                string asset = SurfaceSetFolder + "/" + NameOf(path) + ".asset";
                 if (File.Exists(asset)) AssetDatabase.DeleteAsset(asset);
                 textures = true;
                 return true;
@@ -392,7 +436,7 @@ namespace HotW.EditorTools
             int type = WorldArt.GroundOf(key);
             if (key != "blend" && type <= 0)
             {
-                Debug.LogWarning("HotW: " + path + ": '" + key + "' is not a ground. Use grass, dirt, sand, snow, ash, mud, blight, stone, woodfloor, water, road or blend.");
+                Debug.LogWarning("HotW: " + path + ": '" + key + "' is not a ground. Use grass, dirt, sand, snow, ash, mud, blight, stone, woodfloor, water, road, lawn or blend.");
                 return;
             }
             Directory.CreateDirectory(GroundSetFolder);
@@ -410,6 +454,27 @@ namespace HotW.EditorTools
             if (create) AssetDatabase.CreateAsset(g, assetPath);
             else EditorUtility.SetDirty(g);
             Debug.Log("HotW: ground '" + key + "' from " + path + (g.Texture != null ? " (" + g.Texture.width + "x" + g.Texture.height + ", " + g.Tiles.ToString("0.##") + " tiles across)" : ""));
+        }
+
+        // ------------------------------------------------------------------ wall surfaces
+
+        static void BakeSurface(string path)
+        {
+            string key = NameOf(path);
+            Directory.CreateDirectory(SurfaceSetFolder);
+            string assetPath = SurfaceSetFolder + "/" + key + ".asset";
+            WorldGround g = AssetDatabase.LoadAssetAtPath<WorldGround>(assetPath);
+            bool create = g == null;
+            if (create)
+            {
+                g = ScriptableObject.CreateInstance<WorldGround>();
+                g.BlendEdges = false;
+            }
+            g.Key = key;
+            g.Texture = AssetDatabase.LoadAssetAtPath<Texture2D>(path);
+            if (create) AssetDatabase.CreateAsset(g, assetPath);
+            else EditorUtility.SetDirty(g);
+            Debug.Log("HotW: wall surface '" + key + "' from " + path + (g.Texture != null ? " (" + g.Texture.width + "x" + g.Texture.height + ", " + g.Tiles.ToString("0.##") + " tiles across)" : ""));
         }
     }
 }
