@@ -11,6 +11,8 @@ namespace HotW.Shared
         public const long BaseXpToLevel = 100;
         public const int MaxLevel = 60;
         public const float PlayerSpeed = 4.6f;
+        /// <summary>Wading through water (TileMap.Wading) halves everyone's speed, dashes included.</summary>
+        public const float WadeSpeedMultiplier = 0.5f;
         public const float PlayerRadius = 0.3f;
         /// <summary>Quickness: +0.5% movement speed per point (capped).</summary>
         public const float SpeedPerQuickness = 0.005f;

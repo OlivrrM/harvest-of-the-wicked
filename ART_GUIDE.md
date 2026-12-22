@@ -305,11 +305,11 @@ These blocks are drawn with the art agent's models under these exact names: no f
 
 | File names | What it is | Solid | Stops shots | Notes |
 |---|---|---|---|---|
-| `wicked_curb_post`, `wicked_curb_flag`, `wicked_curb_sandbrick`, `wicked_curb_redbrick` | Mailboxes, one on the verge beside each house's walk | Yes (0.28 square) | No | Faces the street, swung up to about 7°, never moved |
-| `wicked_curb_bin`, `wicked_curb_bin_ajar` | Wheelie bins, at a front corner of a garden or in the gap beside it | Yes (0.5 square) | Yes | Faces the street, swung up to about 25° |
-| `wicked_curb_drum`, `wicked_curb_drum_open` | Oil drums against a house front or by its fence | Yes (0.4 square) | Yes | Random quarter turn, swung up to about 25° |
-| `wicked_curb_drum_fire` | Burn barrels, in front of the gaps between houses | Yes (0.4 square) | Yes | As drums. Lights 4.5 tiles and flickers. Flames from the fire file (§5.10). |
-| `wicked_curb_chair` | Lawn chairs, by a walk or in a recess of a house | Yes (0.44 square) | No | Faces the street, swung up to about 35° |
+| `wicked_curb_post`, `wicked_curb_flag`, `wicked_curb_sandbrick`, `wicked_curb_redbrick` | Mailboxes, one on the verge beside each house's walk | Yes (0.2 square) | No | Faces the street, swung up to about 7°, never moved |
+| `wicked_curb_bin`, `wicked_curb_bin_ajar` | Wheelie bins, at a front corner of a garden or in the gap beside it | Yes (0.34 square, inside the model, so players fit between props a tile apart) | Yes | Faces the street, swung up to about 25° |
+| `wicked_curb_drum`, `wicked_curb_drum_open` | Oil drums against a house front or by its fence | Yes (0.3 square) | Yes | Random quarter turn, swung up to about 25° |
+| `wicked_curb_drum_fire` | Burn barrels, in front of the gaps between houses | Yes (0.3 square) | Yes | As drums. Lights 4.5 tiles and flickers. Flames from the fire file (§5.10). |
+| `wicked_curb_chair` | Lawn chairs, by a walk or in a recess of a house | Yes (0.32 square) | No | Faces the street, swung up to about 35° |
 | `wicked_curb_bag`, `wicked_curb_bag_squat` | Rubbish bags by the bins | No | No | Swung up to about 45° |
 
 #### Scenery pieces (more than one tile)
@@ -321,7 +321,7 @@ These are placed by the village generator as one piece over several tiles and tu
 | `fence` | An iron fence panel, running along x | 3 × 1 | Yes (a thin rail, 0.16 deep) | No |
 | `barn` | A shuttered barn (no door, no interior) | 4 × 3 | Yes | Yes |
 | `shack` | A boarded shack (no door, no interior) | 3 × 3 | Yes | Yes |
-| `wicked_c1500_1995`, `wicked_camry_1999` | A car in a garage apron or parked along a verge. The two take turns, so every neighbourhood has both | 2 × 3 | Yes (the body: 1.24 wide, the full 3 long) | Yes |
+| `wicked_c1500_1995`, `wicked_camry_1999`, `wicked_cherokee_1996`, `wicked_mustang_1992` | A car in a garage apron or parked along a verge. The C1500 and Camry take turns; about half the cars (picked by where they stand) are the Cherokee in place of a C1500 or the Mustang in place of a Camry. More models do not mean more cars | 2 × 3 | Yes (the body: 1.24 wide, the full 3 long) | Yes |
 | `wicked_chainlink`, `wicked_chainlink_sag`, `wicked_chainlink_torn` | A chain-link section along the front or side of a garden | 2 × 1, on the footprint's south edge | Yes (a strip 0.12 deep along the edge) | No |
 | `wicked_chainlink_return` | A short chain-link return at the end of a front fence | 1 × 1, on its south edge | As above | No |
 
@@ -366,7 +366,7 @@ A building model replaces the building's walls and roof. It chars as the buildin
 | `medic` | 7 × 5 | Where dead characters wake up; the placeholder has a red-cross sign |
 | `workshop` | 6 × 5 | |
 | `quartermaster` | 6 × 5 | |
-| `house` | 5 × 4 | Also abandoned houses in the wild, which belong to no faction |
+| `house` | 5 × 4 | Abandoned houses in the wild (no faction) use West Wood's hideout instead, below |
 
 - **`building_<kind>`:** made with its door in the middle of the south side; for even widths, the door is the tile just east of the middle. South doors use it as made; north doors use it mirrored front to back.
 - **`building_<kind>_end`:** the same building with its door on a short side, made facing south, so the footprint is z by x. East doors use it turned; west doors use it turned and mirrored.
@@ -391,6 +391,8 @@ A building model replaces the building's walls and roof. It chars as the buildin
   - Paint the windows lit, with green in the mask over the lit glass. The warm orange glow painted round it, up to 8 pixels from the green (through dark grille bars and frames), counts as window too and goes dark with it. Keep brick, boards and shutters off that orange. The reach is `WindowReach` in `WorldArt.cs`.
   - Patches of window light up to 6 pixels apart (in a 512 mask) are one window and light together, such as the panes either side of a pale rail. The gap is `WindowJoin`.
   - At night each lit window also gets a soft halo, tinted by the texture's colour there. A window on a wall seen edge-on, or facing away from the camera, has none. The game finds windows in the mask, so they can be painted onto a wall and need no triangles of their own.
+  - **The full rules, for whoever paints the masks, are in [WINDOW_LIGHTS.md](WINDOW_LIGHTS.md):** which models switch, what counts as glow, what lights together, and how to check it. Paint the mask with the model; the game does the rest.
+- **Abandoned houses:** every factionless house in the wild is drawn as `westwood_hideout` (5 × 4, pivot in the middle on the ground, never mirrored). A south door uses it as made and a north door turns it half round. A door on a short side uses `westwood_hideout_east` turned three quarters, or `westwood_hideout_west` turned a quarter (both made 4 × 5). Without that art, the generic `building_house` is used. Its rear windows are painted dark on purpose.
 - **Attachments**, drawn apart from the building so they can move. Positions are in the building model's own frame, from the art notes:
   - `sawbench_<faction>`: the saw bench on The Wicked's open sawmill deck (the deck is the two west columns of the model, walkable). Players use it with the interact key.
   - `building_sawmill_canopy` and `building_sawmill_canopy_end` (`_1`): the low roof over the deck, in the building's frame. It fades out while the player stands under it.
@@ -420,6 +422,7 @@ Flame sprite sheets go in `Assets/HotW/Resources/HotW/Effects/`, with the art's 
   - Gravel also darkens towards the edge of its spill, to 83% of its brightness: a subtle shade that gives paths depth, as in the street preview. It is `RoadRim` in `WorldArt.cs`, so the road texture needs no dark border painted in.
   - Wood floor keeps straight edges on every side: it doesn't spill, and nothing spills over it.
   - On water, which no one can walk on, the land keeps a short, crisp edge close to the real tile edge, so the shore is where it looks.
+  - Water can be waded through at half speed. A walker starts wading where the drawn water starts, 0.35 of a tile into the water's tile from the land (`ShoreInset` in `TileMap.cs`). Wading, a character's sprite sinks by half its figure's height (to the head anchor, §3.8; most of the sprite for creatures without one), so the water hides its lower half, and its shadow becomes a faint ripple ring. Draw sprites whole; the game does the cutting.
   - A walkable tile with a higher ground at all four corners disappears under it, so no specks are left. Water always keeps some of its middle, so a one-tile pond still shows.
   - Default priority, lowest first: dirt, mud, sand, ash, grass, lawn, snow, blight, road, stone, wood floor.
   - Priority, Blend Edges and Tiles Across are settings on `Resources/HotW/WorldArt/Ground/<name>.asset`.

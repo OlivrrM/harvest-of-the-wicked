@@ -1,0 +1,4 @@
+newmtl wicked_mustang
+Kd 1 1 1
+illum 1
+map_Kd wicked_mustang.png

@@ -370,6 +370,7 @@ namespace HotW.Shared
 
             if (moving && !casting)
             {
+                speed *= ctx.Map.SpeedAt(s.X, s.Z);
                 Collision.Move(ctx.Map, ref s.X, ref s.Z, mx * speed * dt, mz * speed * dt, ctx.Radius, ctx.Faction);
                 s.Flags |= PlayerSimState.FlagMoving;
             }
@@ -407,8 +408,9 @@ namespace HotW.Shared
         static void DashStep(ref PlayerSimState s, SimContext ctx, float dt, List<SimEvent> events)
         {
             float step = Math.Min(dt, s.DashTime);
-            float dx = (float)Math.Cos(s.DashAngle) * Balance.DashSpeed * step;
-            float dz = (float)Math.Sin(s.DashAngle) * Balance.DashSpeed * step;
+            float dash = Balance.DashSpeed * ctx.Map.SpeedAt(s.X, s.Z);
+            float dx = (float)Math.Cos(s.DashAngle) * dash * step;
+            float dz = (float)Math.Sin(s.DashAngle) * dash * step;
             Collision.Move(ctx.Map, ref s.X, ref s.Z, dx, dz, ctx.Radius, ctx.Faction);
             s.DashTime -= dt;
             s.Facing = s.DashAngle;

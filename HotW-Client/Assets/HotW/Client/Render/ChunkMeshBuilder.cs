@@ -894,7 +894,8 @@ namespace HotW.Client
         {
             if (!WorldArt.GroundTakesSpills(g)) return;
             int own = WorldArt.GroundPriority(g);
-            bool walkable = TileDefs.Ground(g).Walkable;
+            GroundDef gd = TileDefs.Ground(g);
+            bool walkable = gd.Walkable && !gd.Liquid;
             float soft = walkable ? 1f : 0f;
             _overlays.Clear();
             for (int dz = -1; dz <= 1; dz++)

@@ -1,0 +1,4 @@
+newmtl westwood_hideout
+Kd 1 1 1
+illum 1
+map_Kd westwood_hideout.png

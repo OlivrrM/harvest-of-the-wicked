@@ -17,8 +17,10 @@ namespace HotW.Shared
         /// 12: cars are two tiles wide and three long, the hitboxes of their -x column leaning the other way
         ///     (Scenery.LeftColumnBit).
         /// 13: a car's anchor may carry Scenery.SecondModelBit (the same bit), so only part tiles lean (LeftColumn).
+        /// 14: water can be waded through at half speed (TileMap.Wading), and kerbside props block with smaller
+        ///     boxes; older clients would predict movement differently.
         /// </summary>
-        public const int Version = 13;
+        public const int Version = 14;
         public const string GameVersion = "0.3.0";
         public const int DefaultTcpPort = 7777;
         public const int DefaultWebSocketPort = 7778;

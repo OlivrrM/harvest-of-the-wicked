@@ -96,6 +96,14 @@ public sealed class GameplayConfig
     /// </summary>
     public bool BaseWalls { get; set; } = false;
 
+    /// <summary>
+    /// Generate all five faction biomes, their bases and the Hollow's blight and lair. Off for now, until they have
+    /// their own art: the whole map is West Wood, with only The Wicked's neighbourhood (in the middle), and every
+    /// faction's characters start there. Ruins and abandoned houses still appear. Changing it changes the generated
+    /// world, so saved terrain edits are discarded the next time an instance loads.
+    /// </summary>
+    public bool OtherBiomes { get; set; } = false;
+
     public float DayLengthSeconds { get; set; } = 720f;
     public float NightLengthSeconds { get; set; } = 480f;
     public float FullMoonChance { get; set; } = 0.2f;
@@ -119,6 +127,14 @@ public sealed class GameplayConfig
     /// still works. While it is off no faction loses population to respawns.
     /// </summary>
     public bool FactionNpcs { get; set; } = false;
+
+    /// <summary>
+    /// The enemy creatures that may spawn: pests (by day, by night and under the full moon) and the Hollow's
+    /// creatures, each by its name or sprite key, for example "Thicket Rat" or "rat_b1". Empty for now, so no
+    /// enemies spawn at all; add each one here once it has its own art. Names that match nothing are logged at
+    /// start-up. An admin's /spawn still spawns any creature, listed or not.
+    /// </summary>
+    public List<string> Creatures { get; set; } = new();
 
     public int FactionPopulationMax { get; set; } = 80;
     /// <summary>Seconds per point of population while the faction is under attack by players of other factions.</summary>

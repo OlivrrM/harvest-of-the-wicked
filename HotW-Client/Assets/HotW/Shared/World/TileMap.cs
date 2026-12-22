@@ -112,7 +112,7 @@ namespace HotW.Shared
         /// <summary>
         /// The box that blocks walkers here: its middle as an offset (ox, oz) from the tile's middle, and half its
         /// size along x and z (0.5 = the whole tile). Most boxes are centred; chain-link lies along a tile edge. Only
-        /// meaningful where BlocksMovement is true; unwalkable ground always fills the tile.
+        /// meaningful where BlocksMovement is true; unwalkable ground fills the tile.
         /// </summary>
         public void MoveBox(int x, int z, out float ox, out float oz, out float hx, out float hz)
         {
@@ -122,6 +122,45 @@ namespace HotW.Shared
             int i = z * Width + x;
             if (!TileDefs.Ground(Ground[i]).Walkable) return;
             BlockBox(Block[i], Data[i], out ox, out oz, out hx, out hz);
+        }
+
+        /// <summary>
+        /// How far into a water tile the water starts on each side that borders land: the land and its band of mud
+        /// are drawn over the water's edge (0.33 to 0.58 of a tile in: see the WorldArt shader), so a walker only
+        /// wades once past it, where the water is drawn.
+        /// </summary>
+        public const float ShoreInset = 0.35f;
+
+        /// <summary>
+        /// True when a walker standing at (x, z) is in water (a liquid ground, past the drawn shore: ShoreInset): it
+        /// is slowed (SpeedAt) and drawn half under.
+        /// </summary>
+        public bool Wading(float x, float z)
+        {
+            int tx = MathUtil.FloorToInt(x), tz = MathUtil.FloorToInt(z);
+            if (!InBounds(tx, tz)) return false;
+            if (!TileDefs.Ground(Ground[tz * Width + tx]).Liquid) return false;
+            float fx = x - tx, fz = z - tz;
+            if (fx < ShoreInset && Land(tx - 1, tz)) return false;
+            if (fx > 1f - ShoreInset && Land(tx + 1, tz)) return false;
+            if (fz < ShoreInset && Land(tx, tz - 1)) return false;
+            if (fz > 1f - ShoreInset && Land(tx, tz + 1)) return false;
+            return true;
+        }
+
+        /// <summary>How fast a walker at (x, z) moves (1 = full speed): the water's Speed while wading.</summary>
+        public float SpeedAt(float x, float z)
+        {
+            if (!Wading(x, z)) return 1f;
+            return TileDefs.Ground(GroundAt(MathUtil.FloorToInt(x), MathUtil.FloorToInt(z))).Speed;
+        }
+
+        /// <summary>Ground you stand on dry (walkable, not a liquid).</summary>
+        bool Land(int x, int z)
+        {
+            if (!InBounds(x, z)) return false;
+            GroundDef g = TileDefs.Ground(Ground[z * Width + x]);
+            return g.Walkable && !g.Liquid;
         }
 
         /// <summary>The box that stops projectiles here (see MoveBox).</summary>

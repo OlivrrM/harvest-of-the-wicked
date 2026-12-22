@@ -377,7 +377,8 @@ namespace HotW.Shared
                 reason = "That tile is occupied.";
                 return false;
             }
-            if (!TileDefs.Ground(map.GroundAt(x, z)).Walkable)
+            GroundDef ground = TileDefs.Ground(map.GroundAt(x, z));
+            if (!ground.Walkable || ground.Liquid)
             {
                 reason = "You can't build on that ground.";
                 return false;

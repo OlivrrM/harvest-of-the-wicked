@@ -8,7 +8,9 @@ namespace HotW.Server.World;
 ///
 /// Layout: five faction biomes arranged around the Hollow's blight at the centre. Each biome holds its
 /// faction's base (buildings joined by small paths around an open plaza, and NPCs). No roads lead between the bases: the wild is
-/// meant to feel unknown. The strip of map to the right of the playable world (x >= MainWidth) holds the
+/// meant to feel unknown. For now (GameplayConfig.OtherBiomes off) the whole map is West Wood with only The Wicked's
+/// neighbourhood, in the middle: the other biomes, their bases and the Hollow's blight and lair come back as their art is
+/// made. The strip of map to the right of the playable world (x >= MainWidth) holds the
 /// interior rooms of every enterable building; each room's exit is on the same side as the building's door.
 /// </summary>
 public static partial class WorldGenerator
@@ -32,11 +34,17 @@ public static partial class WorldGenerator
     /// 11: The neighbourhood is small (two houses per house model, give or take one) on a short main street and at
     ///    most one side street (with walls, a street out to each gate); houses seldom face each other across a
     ///    street; two or three cars, the two car models taking turns.
+    /// 12: unless the other biomes are on, the whole map is West Wood: The Wicked's neighbourhood in the middle, no
+    ///    other faction bases, no Hollow blight or lair (ruins and abandoned houses stay).
+    /// 13: the woods round The Wicked's neighbourhood thin out gradually past its square instead of stopping at its
+    ///    edge, and its trails run on out through them.
+    /// 14: ruins are rare (three on a 512 map); lakes and rock outcrops die away towards The Wicked's
+    ///    neighbourhood instead of being cut off straight by its square; lake shores meander (no straight sides).
     /// </summary>
-    public const int Version = 11;
+    public const int Version = 14;
 
     /// <summary>Identifies the world a save was made in: the generator version and its options.</summary>
-    public static int Signature(bool baseWalls) => Version * 10 + (baseWalls ? 1 : 0);
+    public static int Signature(bool baseWalls, bool otherBiomes) => Version * 100 + (otherBiomes ? 10 : 0) + (baseWalls ? 1 : 0);
 
     public const int InteriorWidth = 128;
     const int BaseHalf = 24;
@@ -61,11 +69,18 @@ public static partial class WorldGenerator
         public readonly int[] Order = new int[FactionId.PlayableCount];
         public float HollowRadius;
         public bool BaseWalls;
+        /// <summary>All five biomes and the Hollow; otherwise West Wood alone (see the class summary).</summary>
+        public bool OtherBiomes;
         public readonly List<(int X, int Z, int W, int H)> Reserved = new();
+        /// <summary>The walled ruins in the wild, which the woods round a village leave alone.</summary>
+        public readonly List<(int X, int Z, int W, int H)> RuinRects = new();
     }
 
-    /// <summary>Generates a world. baseWalls = surround each faction base with a wall (off by default).</summary>
-    public static WorldLayout Generate(uint seed, int size, out TileMap map, bool baseWalls = false)
+    /// <summary>
+    /// Generates a world. baseWalls = surround each faction base with a wall (off by default); otherBiomes = all five
+    /// biomes and the Hollow instead of West Wood alone (off by default).
+    /// </summary>
+    public static WorldLayout Generate(uint seed, int size, out TileMap map, bool baseWalls = false, bool otherBiomes = false)
     {
         size = Math.Clamp(size, 256, 2048);
         map = new TileMap(size + InteriorWidth, size);
@@ -80,15 +95,30 @@ public static partial class WorldGenerator
             Cz = size / 2f,
             RoomX = size + 2,
             RoomZ = 2,
-            BaseWalls = baseWalls
+            BaseWalls = baseWalls,
+            OtherBiomes = otherBiomes
         };
         PlaceBases(g);
         AssignBiomes(g);
         Terrain(g);
         Ruins(g);
         MakeBorder(g);
-        for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++) BuildFactionBase(g, f);
-        BuildHollowLair(g);
+        for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++)
+            if (HasBase(g, f)) BuildFactionBase(g, f);
+        if (g.OtherBiomes)
+        {
+            BuildHollowLair(g);
+        }
+        else
+        {
+            // The other factions have no base: their characters start in The Wicked's neighbourhood.
+            for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++)
+            {
+                if (HasBase(g, f)) continue;
+                g.L.PlayerSpawnX[f] = g.L.PlayerSpawnX[FactionId.Wicked];
+                g.L.PlayerSpawnZ[f] = g.L.PlayerSpawnZ[FactionId.Wicked];
+            }
+        }
         WildHouses(g);
         for (int i = 0; i < g.L.Spawns.Count; i++) g.L.Spawns[i].Index = i;
         map.MarkAllLoaded();
@@ -117,11 +147,25 @@ public static partial class WorldGenerator
             g.BaseZ[f] = MathF.Round(Math.Clamp(g.Cz + MathF.Sin(a) * r, margin, g.Size - margin));
         }
         g.HollowRadius = g.Size * 0.12f;
+        if (!g.OtherBiomes)
+        {
+            // West Wood alone: The Wicked's neighbourhood in the middle, with forest all round.
+            g.BaseX[FactionId.Wicked] = MathF.Round(g.Cx);
+            g.BaseZ[FactionId.Wicked] = MathF.Round(g.Cz);
+        }
     }
+
+    /// <summary>Whether a faction's base is built: all of them with the other biomes, otherwise only The Wicked's.</summary>
+    static bool HasBase(Gen g, int f) => g.OtherBiomes || f == FactionId.Wicked;
 
     static void AssignBiomes(Gen g)
     {
         int size = g.Size;
+        if (!g.OtherBiomes)
+        {
+            Array.Fill(g.L.Biome, (byte)FactionId.Wicked);
+            return;
+        }
         for (int z = 0; z < size; z++)
         {
             for (int x = 0; x < size; x++)
@@ -184,6 +228,42 @@ public static partial class WorldGenerator
     const float BoulderSlope = 0.63f, BoulderNearRock = 0.13f, BoulderPack = 0.84f, BoulderPackChance = 0.3f;
     const float BushClump = 0.79f, BushClumpChance = 0.45f;
 
+    /// <summary>
+    /// Lakes and rock outcrops give way to a base's square: within ShoreMargin tiles of it (a ragged distance, see
+    /// BaseDryness) the water level rises and the rock level falls by up to ShoreRise, so a lake or outcrop that
+    /// reaches the square shrinks back along its own outline instead of being cut off straight by the square's edge.
+    /// </summary>
+    const int ShoreMargin = 18;
+    const float ShoreRise = 0.36f;
+
+    /// <summary>
+    /// How far (tiles, either way) the water noise is pushed about by a slower noise of WetWarpScale tiles: the
+    /// plain noise is built on a square grid, and lakes drawn straight from it have straight sides and square
+    /// corners.
+    /// </summary>
+    const float WetWarp = 26f, WetWarpScale = 17f;
+
+    /// <summary>
+    /// 0 more than ShoreMargin tiles from any base's square (or its cleared ring), rising smoothly to 1 at its edge
+    /// and inside it. The distance wavers with noise so the shore does not follow the square.
+    /// </summary>
+    static float BaseDryness(Gen g, int x, int z)
+    {
+        float best = 0f;
+        for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++)
+        {
+            if (!HasBase(g, f)) continue;
+            int half = BaseHalfOf(f) + (g.BaseWalls ? 4 : 0);
+            int dx = Math.Max(0, Math.Abs(x - (int)g.BaseX[f]) - half), dz = Math.Max(0, Math.Abs(z - (int)g.BaseZ[f]) - half);
+            int out_ = Math.Max(dx, dz);
+            if (out_ > ShoreMargin + 8) continue;
+            float d = out_ + (Noise.Fbm(g.Seed + 347, x / 9f, z / 9f, 3) - 0.5f) * 16f;
+            float t = Math.Clamp(1f - d / ShoreMargin, 0f, 1f);
+            best = Math.Max(best, t * t * (3f - 2f * t));
+        }
+        return best;
+    }
+
     static void Terrain(Gen g)
     {
         int size = g.Size;
@@ -196,11 +276,19 @@ public static partial class WorldGenerator
                 byte ground = BiomeGround(biome);
                 byte block = BlockType.None;
                 float patch = Noise.Fbm(s + 21, x / 14f, z / 14f, 3);
-                float wet = Noise.Fbm(s + 31, x / 30f, z / 30f, 3);
+                // The water noise is read through a warp (WetWarp), so shores meander instead of running straight
+                // along the noise's grid.
+                float wx = x + (Noise.Fbm(s + 33, x / WetWarpScale, z / WetWarpScale, 2) - 0.5f) * WetWarp;
+                float wz = z + (Noise.Fbm(s + 35, x / WetWarpScale, z / WetWarpScale, 2) - 0.5f) * WetWarp;
+                float wet = Noise.Fbm(s + 31, wx / 30f, wz / 30f, 3);
                 float rock = Noise.Fbm(s + 41, x / 11f, z / 11f, 2);
                 float forest = Noise.Fbm(s + 51, x / 22f, z / 22f, 3);
                 if (patch > 0.64f) ground = PatchGround(biome);
                 float waterLevel = biome == FactionId.Dunewalkers || biome == FactionId.Hollow || biome == FactionId.Ashborn ? 0.79f : 0.71f;
+                // Lakes and rock outcrops die away towards a base's square rather than being cut off by it.
+                float dry = ShoreRise * BaseDryness(g, x, z);
+                waterLevel += dry;
+                rock -= dry;
                 if (wet > waterLevel)
                 {
                     ground = GroundType.Water;
@@ -235,17 +323,24 @@ public static partial class WorldGenerator
         }
     }
 
-    /// <summary>Crumbling walled ruins scattered through the wild: cover and ricochet playgrounds.</summary>
+    /// <summary>
+    /// Map tiles per ruin: a 512 map has three. Ruins are rare (they were one per 9000 tiles, about 29 on a 512
+    /// map), as they are to become dungeon entrances.
+    /// </summary>
+    const int TilesPerRuin = 80000;
+
+    /// <summary>A few crumbling walled ruins out in the wild (see TilesPerRuin).</summary>
     static void Ruins(Gen g)
     {
-        int count = g.Size * g.Size / 9000;
-        for (int i = 0; i < count; i++)
+        int count = Math.Max(1, g.Size * g.Size / TilesPerRuin);
+        for (int attempt = 0; attempt < count * 30 && g.RuinRects.Count < count; attempt++)
         {
             int w = g.Rng.Range(6, 12), h = g.Rng.Range(6, 12);
             int x0 = g.Rng.Range(Border + 6, g.Size - w - Border - 6);
             int z0 = g.Rng.Range(Border + 6, g.Size - h - Border - 6);
             if (NearAnyBase(g, x0 + w / 2f, z0 + h / 2f, 14)) continue;
-            if (Dist(x0 + w / 2f, z0 + h / 2f, g.Cx, g.Cz) < g.HollowRadius * 0.8f) continue;
+            if (g.OtherBiomes && Dist(x0 + w / 2f, z0 + h / 2f, g.Cx, g.Cz) < g.HollowRadius * 0.8f) continue;
+            g.RuinRects.Add((x0, z0, w, h));
             int roll = g.Rng.Next(100);
             byte wall = roll < 35 ? BlockType.MetalWall : roll < 65 ? BlockType.CrackedWall : BlockType.RuinWall;
             for (int z = z0; z < z0 + h; z++)
@@ -698,7 +793,7 @@ public static partial class WorldGenerator
             int x = g.Rng.Range(Border + 8, g.Size - Border - 8 - w);
             int z = g.Rng.Range(Border + 8, g.Size - Border - 8 - h);
             if (NearAnyBase(g, x, z, 12)) continue;
-            if (Dist(x, z, g.Cx, g.Cz) < g.HollowRadius + 8f) continue;
+            if (g.OtherBiomes && Dist(x, z, g.Cx, g.Cz) < g.HollowRadius + 8f) continue;
             bool blocked = false;
             foreach (var r in g.Reserved)
                 if (RectsOverlap(x - 3, z - 3, w + 6, h + 6, r.X, r.Z, r.W, r.H)) { blocked = true; break; }
@@ -779,6 +874,7 @@ public static partial class WorldGenerator
     {
         for (int f = FactionId.FirstPlayable; f <= FactionId.LastPlayable; f++)
         {
+            if (!HasBase(g, f)) continue;
             float dist = BaseHalfOf(f) + margin;
             if (MathF.Abs(x - g.BaseX[f]) < dist && MathF.Abs(z - g.BaseZ[f]) < dist) return true;
         }

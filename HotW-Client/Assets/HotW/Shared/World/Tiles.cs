@@ -116,6 +116,13 @@ namespace HotW.Shared
         public byte Id;
         public string Name;
         public bool Walkable;
+        /// <summary>
+        /// Water: walkers wade through it (TileMap.Wading) at Speed, drawn half under, and nothing can be built on
+        /// it. Its shores are drawn like those of ground no one can walk on (a crisp edge and a band of mud).
+        /// </summary>
+        public bool Liquid;
+        /// <summary>How fast walkers move while wading in it (1 = full speed). Only liquids slow walkers.</summary>
+        public float Speed = 1f;
         public bool BlocksProjectiles;
         public bool Encloses;
     }
@@ -175,7 +182,9 @@ namespace HotW.Shared
             G(GroundType.Blight, "Blight", true, false, false);
             G(GroundType.Stone, "Stone", true, false, false);
             G(GroundType.WoodFloor, "Wood Floor", true, false, false);
-            G(GroundType.Water, "Water", false, false, false);
+            G(GroundType.Water, "Water", true, false, false);
+            Grounds[GroundType.Water].Liquid = true;
+            Grounds[GroundType.Water].Speed = Balance.WadeSpeedMultiplier;
             G(GroundType.Road, "Road", true, false, false);
             G(GroundType.Lawn, "Lawn", true, false, false);
 
@@ -238,11 +247,14 @@ namespace HotW.Shared
             Hitbox(BlockType.Campfire, 0.4f);
             Blocks[BlockType.Fence].HalfX = 0.5f;
             Blocks[BlockType.Fence].HalfZ = 0.08f;
-            Hitbox(BlockType.Mailbox, 0.14f);
-            Hitbox(BlockType.WheelieBin, 0.25f);
-            Hitbox(BlockType.Drum, 0.2f);
-            Hitbox(BlockType.FireDrum, 0.2f);
-            Hitbox(BlockType.Chair, 0.22f);
+            // The kerbside props' boxes sit inside their models (bins 0.44 x 0.5, drums 0.4 across, chairs 0.42 x
+            // 0.55) rather than round them, so any two of them a tile apart leave a gap (at least 0.65) a player
+            // fits through, and a player who brushes one is not drawn clear of it.
+            Hitbox(BlockType.Mailbox, 0.1f);
+            Hitbox(BlockType.WheelieBin, 0.17f);
+            Hitbox(BlockType.Drum, 0.15f);
+            Hitbox(BlockType.FireDrum, 0.15f);
+            Hitbox(BlockType.Chair, 0.16f);
             // A car stands across two columns of tiles, its middle on the line between them: each column's box
             // covers the half of the body over it (about 1.25 tiles wide in all) and the tile's whole length.
             Blocks[BlockType.Car].HalfX = 0.31f;

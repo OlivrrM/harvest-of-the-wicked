@@ -11,6 +11,8 @@ namespace HotW.Client
     /// and a hat is drawn as a child sprite at the head anchor of the current frame. Art with white clothing and
     /// an unarmoured sheet (The Wicked) shows the unarmoured sheet without armour, and armour dyes the white
     /// clothing; other art shifts the clothing's hue.
+    /// In water (TileMap.Wading) a sprite sinks to half its figure's height, so the water hides its lower half
+    /// (the water writes depth, so whatever goes below the ground is simply not drawn), as in RotMG.
     /// </summary>
     public sealed class EntityViews
     {
@@ -48,6 +50,8 @@ namespace HotW.Client
         static readonly Color DeathColor = new Color(0.55f, 0.25f, 0.25f);
         /// <summary>How far hats sit in front of the head (towards the camera), in sprite units.</summary>
         const float HatDepth = 0.03f;
+        /// <summary>How much of a wading figure's height (pivot to the top of its head) is under the water.</summary>
+        const float WadeDepth = 0.5f;
 
         static int _mainTexId = -1, _maskTexId, _hueId, _dyeId;
 
@@ -91,12 +95,12 @@ namespace HotW.Client
                 if (v.Sr.sprite != s) v.Sr.sprite = s;
 
                 float scale = v.Scale;
-                float y = 0f;
+                float y = -Sunk(v, e, world.Map, frames, s) * scale * stretch;
                 Color tint = v.Base;
                 if (e.Dying)
                 {
                     float t = (float)(now - e.DeathTime);
-                    y = -t * 1.1f;
+                    y -= t * 1.1f;
                     scale *= Mathf.Max(0.05f, 1f - t * 1.2f);
                     tint = DeathColor;
                 }
@@ -125,6 +129,20 @@ namespace HotW.Client
                 Object.Destroy(v.Go);
                 _views.Remove(_remove[i]);
             }
+        }
+
+        /// <summary>
+        /// How far below the ground a sprite is drawn, in its own units: while wading, WadeDepth of its figure's
+        /// height (the head anchor where the set has them, else most of the sprite's height), else nothing. It snaps
+        /// in and out at the waterline: eased, a figure leaving the water looked sunk into the land.
+        /// </summary>
+        static float Sunk(View v, ClientEntity e, TileMap map, SpriteSet frames, Sprite s)
+        {
+            if (map == null || s == null || !map.Wading(e.X, e.Z)) return 0f;
+            float figure = v.Set.HeadAnchors != null && v.Set.HeadAnchors.Length > 0
+                ? v.Set.HeadAnchorAt(frames.CellOf(s)).y
+                : s.bounds.max.y * 0.85f;
+            return WadeDepth * Mathf.Max(0f, figure);
         }
 
         /// <summary>

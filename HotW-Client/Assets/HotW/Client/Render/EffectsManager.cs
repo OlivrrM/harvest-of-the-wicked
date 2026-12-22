@@ -428,6 +428,13 @@ namespace HotW.Client
             batch.Ground(x, z, 0.02f, s, s * 0.8f, 0f, EffectBatch.CellGlow, new Color32(0, 0, 0, 110), EffectBatch.Alpha);
         }
 
+        /// <summary>The ring of ripples round a walker wading in water (in place of its shadow), slowly breathing.</summary>
+        public void Ripple(EffectBatch batch, float x, float z, float radius, float time)
+        {
+            float r = Mathf.Max(0.22f, radius * 1.15f) * (1f + 0.06f * Mathf.Sin(time * 3.1f));
+            batch.Ground(x, z, 0.03f, r, r * 0.8f, 0f, EffectBatch.CellRing, new Color32(200, 215, 230, 70), EffectBatch.Alpha);
+        }
+
         public void GroundRing(EffectBatch batch, float x, float z, float radius, Color color, float alpha, int layer)
         {
             batch.Ground(x, z, 0.04f, radius, radius, 0f, EffectBatch.CellRing, C32(color, alpha), layer);

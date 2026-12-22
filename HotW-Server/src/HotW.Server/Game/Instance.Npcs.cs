@@ -84,6 +84,7 @@ public sealed partial class Instance
     bool SpawnFromPoint(SpawnPoint sp, bool free)
     {
         if (!_gp.FactionNpcs && FactionPerson(sp)) return false;
+        if (CreatureSpawn(sp) && !CreatureOn(sp.Type)) return false;
         if (sp.BuildingId >= 0)
         {
             BuildingInfo b = Layout.BuildingById(sp.BuildingId);
@@ -113,6 +114,28 @@ public sealed partial class Instance
         }
         return SpawnNpc(sp.Type, sp.Faction, sp.X, sp.Z, sp) != null;
     }
+
+    /// <summary>The creatures GameplayConfig.Creatures lets spawn, by type (built when first needed).</summary>
+    HashSet<ushort> _creaturesOn;
+
+    /// <summary>True when an enemy creature of this type may spawn by itself (GameplayConfig.Creatures).</summary>
+    bool CreatureOn(ushort type)
+    {
+        if (_creaturesOn == null)
+        {
+            _creaturesOn = new HashSet<ushort>();
+            foreach (string name in _gp.Creatures ?? new List<string>())
+            {
+                EntityTypeDef d = EntityTypes.FindByName(name);
+                if (d == null) Log.Warn($"Gameplay.Creatures: no creature is called '{name}'.");
+                else _creaturesOn.Add(d.Id);
+            }
+        }
+        return _creaturesOn.Contains(type);
+    }
+
+    /// <summary>An enemy that spawns by itself (the Hollow's creatures), which GameplayConfig.Creatures must list.</summary>
+    static bool CreatureSpawn(SpawnPoint sp) => sp.Category == SpawnCategory.Hollow || sp.Category == SpawnCategory.HollowBoss;
 
     /// <summary>One of a playable faction's people (a guard, vendor or boss), which GameplayConfig.FactionNpcs can turn off.</summary>
     static bool FactionPerson(SpawnPoint sp) =>
@@ -277,6 +300,9 @@ public sealed partial class Instance
             }
         }
 
+        // Only the creatures GameplayConfig.Creatures lists spawn; with none listed, no pests at all.
+        CreatureOn(0);
+        if (_creaturesOn.Count == 0) return;
         int perPlayer = fullMoon ? _gp.PestsPerPlayerFullMoon : night ? _gp.PestsPerPlayerNight : _gp.PestsPerPlayerDay;
         int outdoors = 0;
         foreach (PlayerEntity p in Players) if (p.Space < 0 && p.Alive) outdoors++;
@@ -296,6 +322,10 @@ public sealed partial class Instance
             float x = anchor.X + MathF.Cos(a) * d, z = anchor.Z + MathF.Sin(a) * d;
             if (!CanSpawnPestAt(x, z, _gp.PestBaseBuffer)) continue;
             ushort type = PickPest(Layout.BiomeAt((int)x, (int)z), night, fullMoon);
+            // Picks of creatures that are switched off are tried again a few times, so the ones that are on keep
+            // roughly their usual numbers.
+            for (int retry = 0; retry < 8 && !CreatureOn(type); retry++) type = PickPest(Layout.BiomeAt((int)x, (int)z), night, fullMoon);
+            if (!CreatureOn(type)) continue;
             EntityTypeDef pd = EntityTypes.Get(type);
             // Full-moon creatures keep much further from the bases than ordinary pests.
             float buffer = PestBaseBuffer(pd);

@@ -627,7 +627,10 @@ namespace HotW.Client
             foreach (ClientEntity e in World.Entities.Values)
             {
                 if (e.Dying) continue;
-                Effects.Shadow(_batch, e.X, e.Z, e.Radius * (e.Def != null ? Mathf.Max(1f, e.Def.SpriteScale * 0.8f) : 1f));
+                float body = e.Radius * (e.Def != null ? Mathf.Max(1f, e.Def.SpriteScale * 0.8f) : 1f);
+                // Wading, the shadow would be under the water: a faint ripple rings the waterline instead.
+                if (World.Map.Wading(e.X, e.Z)) Effects.Ripple(_batch, e.X, e.Z, body, Time.time + e.Id * 0.37f);
+                else Effects.Shadow(_batch, e.X, e.Z, body);
                 if (EntityAnim.Has(e.Anim, EntityAnim.Casting))
                 {
                     float p = e.IsLocal ? Local.State.CastProgress : 0.5f;

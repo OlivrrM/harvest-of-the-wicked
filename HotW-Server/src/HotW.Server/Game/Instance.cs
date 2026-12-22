@@ -153,8 +153,8 @@ public sealed partial class Instance
     void BuildWorld(bool restore)
     {
         Stopwatch sw = Stopwatch.StartNew();
-        Layout = WorldGenerator.Generate(State.Seed, Config.WorldSize, out TileMap map, _gp.BaseWalls);
-        int signature = WorldGenerator.Signature(_gp.BaseWalls);
+        Layout = WorldGenerator.Generate(State.Seed, Config.WorldSize, out TileMap map, _gp.BaseWalls, _gp.OtherBiomes);
+        int signature = WorldGenerator.Signature(_gp.BaseWalls, _gp.OtherBiomes);
         Map = map;
         _baseGround = (byte[])map.Ground.Clone();
         _baseBlock = (byte[])map.Block.Clone();
@@ -239,7 +239,7 @@ public sealed partial class Instance
             if (!IsEliminated(sp.Faction)) SpawnFromPoint(sp, free: true);
         }
         Log.Info($"Instance {Id} '{Name}' ready: seed {State.Seed}, age {Generation}, {Map.Width}x{Map.Height} tiles, " +
-                 $"{Layout.Buildings.Count} buildings, {_npcs.Count} NPCs{(_gp.FactionNpcs ? "" : " (faction people are off: Gameplay.FactionNpcs)")} ({sw.ElapsedMilliseconds} ms)");
+                 $"{Layout.Buildings.Count} buildings, {_npcs.Count} NPCs{(_gp.FactionNpcs ? "" : " (faction people are off: Gameplay.FactionNpcs)")}{(_gp.Creatures != null && _gp.Creatures.Count > 0 ? "" : " (no enemy creatures: Gameplay.Creatures is empty)")} ({sw.ElapsedMilliseconds} ms)");
     }
 
     public void Save()

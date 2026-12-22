@@ -281,7 +281,8 @@ namespace HotW.Client
             a[BlockType.FireDrum] = new[] { "wicked_curb_drum_fire" };
             a[BlockType.Chair] = new[] { "wicked_curb_chair" };
             a[BlockType.CurbBag] = new[] { "wicked_curb_bag", "wicked_curb_bag_squat" };
-            a[BlockType.Car] = new[] { "wicked_c1500_1995", "wicked_camry_1999" };
+            // The first pair takes turns (Scenery.SecondModel); the Cherokee and Mustang stand in for half of them.
+            a[BlockType.Car] = new[] { "wicked_c1500_1995", "wicked_camry_1999", "wicked_cherokee_1996", "wicked_mustang_1992" };
             a[BlockType.ChainLink] = new[] { "wicked_chainlink", "wicked_chainlink_sag", "wicked_chainlink_torn" };
             a[BlockType.ChainLinkEnd] = new[] { "wicked_chainlink_return" };
             return a;
@@ -844,7 +845,7 @@ namespace HotW.Client
         static bool WindowLit(string key)
         {
             if (string.IsNullOrEmpty(key)) return false;
-            if (key.StartsWith("building_")) return true;
+            if (key.StartsWith("building_") || key.StartsWith(HideoutModel)) return true;
             for (byte s = 1; s < HouseStyle.Count; s++)
             {
                 string k = HouseStyle.ModelKey(s);
@@ -1255,8 +1256,9 @@ namespace HotW.Client
 
         /// <summary>
         /// The model a scenery piece's anchor (data) is drawn with: a car is the model its anchor names, the first or
-        /// second of its Aliases (Scenery.SecondModel: the generator takes turns, so both are seen); anything else is
-        /// one of its variants by position (Pick).
+        /// second of its Aliases (Scenery.SecondModel: the generator takes turns, so both are seen), or for half the
+        /// cars (by where the anchor is) the third or fourth instead, when that art is there; anything else is one of
+        /// its variants by position (Pick). The number of cars stays the generator's.
         /// </summary>
         public static Model PickScenery(List<Model> variants, byte block, byte data, int x, int z)
         {
@@ -1265,6 +1267,9 @@ namespace HotW.Client
                 string[] names = Aliases[block];
                 int which = Scenery.SecondModel(data) ? 1 : 0;
                 List<Model> named;
+                if (names != null && which + 2 < names.Length && MathUtil.Hash01(613u, x, z) < 0.5f &&
+                    _models.TryGetValue(names[which + 2], out named) && named.Count > 0)
+                    return Pick(named, x, z);
                 if (names != null && which < names.Length && _models.TryGetValue(names[which], out named) && named.Count > 0)
                     return Pick(named, x, z);
             }
@@ -1293,6 +1298,8 @@ namespace HotW.Client
                 sp.Model = Pick(sv, b.Id, 7);
                 return sp;
             }
+            BuildingPlacement hideout = Hideout(b);
+            if (hideout != null) return hideout;
             string kind = BuildingKey(b.Kind);
             int f = b.Faction;
             int dx = b.OutX - b.DoorX, dz = b.OutZ - b.DoorZ;
@@ -1333,6 +1340,44 @@ namespace HotW.Client
             }
             p.End = dx != 0 && Named(kind + (dx > 0 ? "_east" : "_west"), f) == null;
             if (v == null) return StandIn(b, p);
+            p.Model = Pick(v, b.Id, 7);
+            return p;
+        }
+
+        /// <summary>West Wood's hillbilly hideout, which stands in for every abandoned (factionless) house.</summary>
+        public const string HideoutModel = "westwood_hideout";
+
+        /// <summary>
+        /// The hideout for an abandoned house (no faction, no HouseStyle), or null when it is not one or its art is
+        /// missing (it then falls back to the generic house). The art agent made it for the 5 x 4 footprint with its
+        /// pivot in the middle on the ground: the south model faces south, turned half round for a north door; the
+        /// door on a short side has its own model per side, turned a quarter (never mirrored).
+        /// </summary>
+        static BuildingPlacement Hideout(BuildingInfo b)
+        {
+            if (b.Faction != FactionId.None || b.Kind != BuildingKind.House) return null;
+            int dx = b.OutX - b.DoorX, dz = b.OutZ - b.DoorZ;
+            string name = HideoutModel;
+            int turns = 0;
+            if (dx > 0)
+            {
+                name += "_east";
+                turns = 3;
+            }
+            else if (dx < 0)
+            {
+                name += "_west";
+                turns = 1;
+            }
+            else if (dz > 0)
+            {
+                turns = 2;
+            }
+            List<Model> v = ByName(name);
+            if (v == null || v.Count == 0) return null;
+            BuildingPlacement p = new BuildingPlacement();
+            p.Origin = new Vector3(b.X + b.W * 0.5f, 0f, b.Z + b.H * 0.5f);
+            p.Turns = turns;
             p.Model = Pick(v, b.Id, 7);
             return p;
         }

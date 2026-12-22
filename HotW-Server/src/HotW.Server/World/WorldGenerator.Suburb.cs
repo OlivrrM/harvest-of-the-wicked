@@ -250,6 +250,17 @@ public static partial class WorldGenerator
         }
 
         RegrowSuburbForest(s);
+        // The trails that reached the edge of the square run on out into the woods, which thin out gradually past it.
+        List<(int X, int Z, int Dx, int Dz)> exits = new();
+        foreach ((int tx, int tz) in ends)
+        {
+            int ex = Math.Clamp(tx, v.X0 + 1, v.X1 - 1), ez = Math.Clamp(tz, v.Z0 + 1, v.Z1 - 1);
+            if (!trails.Contains((ex, ez))) continue;
+            int dx = ex == v.X0 + 1 ? -1 : ex == v.X1 - 1 ? 1 : 0;
+            int dz = dx != 0 ? 0 : ez == v.Z0 + 1 ? -1 : 1;
+            exits.Add((ex, ez, dx, dz));
+        }
+        SuburbFringe(s, exits);
 
         // Players of the faction appear on the main street, near the middle of the neighbourhood.
         v.SpawnX = v.Bx + 0.5f;
@@ -1022,6 +1033,91 @@ public static partial class WorldGenerator
                 else if (h < trees + 0.07f) g.Map.SetBlock(x, z, BlockType.Hedge, biome);
             }
         }
+    }
+
+    /// <summary>How far past the neighbourhood's square its woods thin out to the ordinary forest (tiles).</summary>
+    const int FringeWidth = 22;
+
+    /// <summary>
+    /// Past the neighbourhood's square the woods thin out gradually, from the thick forest round the houses
+    /// (RegrowSuburbForest) to the biome's ordinary forest, over about FringeWidth tiles with a ragged edge, so the
+    /// square doesn't show. The trails that leave the square carry on as worn tracks that fade out into the trees.
+    /// Ruins, water, stone and anything already standing are left alone.
+    /// </summary>
+    static void SuburbFringe(Suburb s, List<(int X, int Z, int Dx, int Dz)> exits)
+    {
+        Village v = s.V;
+        Gen g = v.G;
+        byte biome = (byte)v.F;
+
+        // The trails first: they wander a little, and their tiles and the ones beside them stay clear.
+        HashSet<(int, int)> clear = new();
+        int step = 0;
+        foreach (var (ex, ez, dx, dz) in exits)
+        {
+            int x = ex + dx, z = ez + dz;
+            for (int k = 0; k < FringeWidth; k++, step++)
+            {
+                if (x < Border + 1 || z < Border + 1 || x >= g.Size - Border - 1 || z >= g.Size - Border - 1) break;
+                clear.Add((x, z));
+                clear.Add((x + dz, z + dx));
+                clear.Add((x - dz, z - dx));
+                if (g.Map.GroundAt(x, z) != GroundType.Water && TileMap.IsNaturalProp(g.Map.BlockAt(x, z)))
+                    g.Map.SetBlock(x, z, BlockType.None, 0);
+                // The worn dirt fades out the further it goes.
+                byte ground = g.Map.GroundAt(x, z);
+                if (ground == s.Wild && MathUtil.Hash01(g.Seed + 331, x, z) > (float)k / FringeWidth)
+                    g.Map.SetGround(x, z, GroundType.Dirt);
+                // Now and then it steps sideways (keeping the trail joined up) before going on.
+                float jog = MathUtil.Hash01(g.Seed + 333, step, k);
+                if (k > 1 && jog < 0.25f)
+                {
+                    int side = jog < 0.125f ? 1 : -1;
+                    x += dz * side;
+                    z += dx * side;
+                    clear.Add((x, z));
+                    if (TileMap.IsNaturalProp(g.Map.BlockAt(x, z))) g.Map.SetBlock(x, z, BlockType.None, 0);
+                }
+                x += dx;
+                z += dz;
+            }
+        }
+
+        int reach = FringeWidth + 4;
+        for (int z = v.Z0 - reach; z <= v.Z1 + reach; z++)
+        {
+            for (int x = v.X0 - reach; x <= v.X1 + reach; x++)
+            {
+                if (x < Border || z < Border || x >= g.Size - Border || z >= g.Size - Border) continue;
+                // Tiles out from the square (0 on its own edge row, which the forest inside never reaches).
+                int out_ = Math.Max(Math.Max(v.X0 - x, x - v.X1), Math.Max(v.Z0 - z, z - v.Z1));
+                if (out_ < 0) continue;
+                // With walls, the ring round them and the ways out of the gates stay clear.
+                if (g.BaseWalls && (out_ <= 4 || Math.Abs(x - v.Bx) <= 2 || Math.Abs(z - v.Bz) <= 2)) continue;
+                if (clear.Contains((x, z)) || g.Map.BlockAt(x, z) != BlockType.None) continue;
+                byte ground = g.Map.GroundAt(x, z);
+                if (ground == GroundType.Water || ground == GroundType.Stone || ground == GroundType.Road) continue;
+                if (g.L.BiomeAt(x, z) != biome || InRuin(g, x, z)) continue;
+                // A ragged fade: the noise pushes the edge in and out by a few tiles.
+                float t = (out_ + (Noise.Fbm(g.Seed + 337, x / 6f, z / 6f, 2) - 0.5f) * 10f) / FringeWidth;
+                if (t >= 1f) continue;
+                t = MathUtil.Clamp01(t);
+                float thick = 1f - t * t * (3f - 2f * t);
+                float trees = 0.55f * thick;
+                float h = MathUtil.Hash01(g.Seed + 339, x, z);
+                if (h < trees) g.Map.SetBlock(x, z, BlockType.Tree, biome);
+                else if (h < trees + 0.02f * thick) g.Map.SetBlock(x, z, BlockType.Boulder, biome);
+                else if (h < trees + 0.07f * thick) g.Map.SetBlock(x, z, BlockType.Hedge, biome);
+            }
+        }
+    }
+
+    /// <summary>Whether a tile is in or right beside one of the wild's walled ruins.</summary>
+    static bool InRuin(Gen g, int x, int z)
+    {
+        foreach (var r in g.RuinRects)
+            if (x >= r.X - 1 && x <= r.X + r.W && z >= r.Z - 1 && z <= r.Z + r.H) return true;
+        return false;
     }
 
     // ------------------------------------------------------------------ chain-link

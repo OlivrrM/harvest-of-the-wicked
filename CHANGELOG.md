@@ -2,6 +2,76 @@
 
 The build number goes up by one for every delivered set of changes. The game shows it at the top left of the screen, and the server prints it when it starts.
 
+## Build 30
+
+- **Wading snaps:** a character now drops half under the moment they start wading and stands back up the moment they leave the water, with no easing. The eased version still looked half sunk for a moment after stepping onto land, as if clipping into the ground.
+- No protocol change: Build 29 clients still connect.
+
+**Checked:**
+- **Unity build:** no errors.
+
+## Build 29
+
+- **Wading:** water no longer blocks anyone. Walk into it and you wade at half speed (dashes too), drawn half under the water as in RotMG, with a faint ripple ring round you in place of your shadow.
+  - Wading starts where the drawn water starts, 0.35 of a tile into the water's tile from the land, so you sink as you cross the mud band and rise as you come out. The sinking eases in and out over a fifth of a second.
+  - It works for everyone who walks: players and anything else (`WadeSpeedMultiplier` in `Balance.cs`).
+  - Nothing can be built on water, and lake shores look the same as before.
+  - Build 28's water hitbox (stopping at the drawn water) is gone, since water no longer blocks.
+- **No enemies:** no pests or Hollow creatures spawn any more. Add each one back as its art is done by listing it in `Creatures` in the `Gameplay` section of `server.json` (by name, such as `"Thicket Rat"`, or sprite key, such as `"rat_b1"`). A name that matches nothing is logged when the server starts. An admin's `/spawn` still works for any creature.
+- **Protocol 14:** Build 28 and older clients are refused, since they would predict water and the smaller Build 28 prop hitboxes wrongly. (Build 28 should have bumped it for the props.)
+
+**Checked:**
+- **Server build and Unity build:** no errors.
+- **Movement, run against the server's code:** crossing a 12-tile lake, the character wades from 0.41 into the first water tile to 0.32 before the far shore, at 2.3 tiles a second instead of 4.6, and walks out the other side.
+- **In game, on a test server:** in the lake north of the neighbourhood the character is drawn cut off at the waist, with the ripple ring at the waterline. The server reports no enemy creatures, and none spawned.
+
+## Build 28
+
+- **Lakes look natural near the neighbourhood:** lakes and rock outcrops that reached the neighbourhood's square used to be cut off in a straight line along its edge. Now they shrink back along their own outline over the last 18 tiles or so, so they end before the square with an uneven shore.
+  - Lake shores everywhere meander now. Before, many lakes had long straight sides and square corners because of how the water was laid out; the amount of water is about the same.
+- **Water collision matches what you see:** walkers used to stop at the edge of the water's tile, on the mud, well short of the water drawn there. A water tile now blocks only from 0.35 of a tile in on each side that borders land, which is where the drawn water starts (`ShoreInset` in `TileMap.cs`). Water still blocks everywhere else.
+- **Smaller prop hitboxes:** bins, oil drums, burn barrels, lawn chairs and mailboxes now block with a box inside their model rather than round it. Two of them a tile apart leave a gap you can walk through (bin and drum: 0.69 of a tile, before 0.55, for a character 0.6 wide). Shots use the same boxes.
+- **Two new cars:** the art agent's 1996 Cherokee and 1992 Mustang. About half the parked cars, picked by where they stand, are a Cherokee in place of a C1500 or a Mustang in place of a Camry, so all four turn up. The number of cars is unchanged.
+- **The hillbilly hideout:** every abandoned house in the woods is now the art agent's boarded-up hideout, made for each door side. Its front windows and door light up one by one at dusk and are dark glass by day. Its rear windows stay dark on purpose.
+- **Rare ruins:** about three ruins a map instead of about 29, as they are to become dungeon entrances later (`TilesPerRuin` in `WorldGenerator.cs`).
+- **WINDOW_LIGHTS.md:** a new document for the art agent on how building lights switch between day and night, so it can make the light masks itself. It is linked from the ART_GUIDE.
+- **World generator 14:** worlds are regenerated, and terrain edits and building damage are reset. No protocol change: Build 27 clients still connect, but should update, since they still use the old water and prop hitboxes and are corrected by the server near them.
+
+**Checked:**
+- **Server build and Unity build:** no errors. The hideout's three models and both cars imported with their textures, and the hideout's light mask was found.
+- **The generated map, seed 12345:** the lakes north and west of the neighbourhood that the square used to cut now end in a natural shore short of it, the rock outcrop cut by the square's south edge is gone, and there are 3 ruins.
+- **Collision, run against the server's code:** walking into a lake stops with the character's edge 0.35 of a tile into the water's tile. A character walks between a bin and a drum on neighbouring tiles, and between two props two tiles apart.
+- **In game, on a test server:** the hideout stands in place of abandoned houses, facing the right way, with dark windows by day and lit ones at night. A Cherokee is parked in the neighbourhood with the C1500 and the Camry. The lake north of the neighbourhood has an uneven shore.
+
+## Build 27
+
+- **The woods fade out round the neighbourhood:** the thick forest round the houses used to stop dead at the edge of the neighbourhood's square, where the thinner ordinary forest began. Now it carries on past the edge and thins out gradually over about 22 tiles, with a ragged, uneven edge, so the square no longer shows.
+  - The forest inside the square is unchanged.
+  - The trails that leave the neighbourhood carry on as worn tracks that fade out into the trees, so the thicker woods don't close them off.
+  - Ruins, lakes and rock are left alone. With village walls on, the ring round the walls and the ways out of the gates stay clear.
+  - How far the fade reaches is `FringeWidth` in `WorldGenerator.Suburb.cs`.
+- **World generator 13:** worlds are regenerated, and terrain edits and building damage are reset. No protocol change: Build 26 clients still connect.
+
+**Checked:**
+- **Server build and Unity build:** no errors.
+- **The generated map, seed 12345:** the thick woods thin out over about 20 tiles past the square on every side, and the street's trails run on out.
+- **In game, on a test server:** at the square's west edge, where Build 26 went from thick woods to thin forest in one step, the trees now thin out gradually.
+
+## Build 26
+
+- **Only West Wood:** the whole map is West Wood now, until the other biomes have their own art.
+  - The Wicked's neighbourhood stands in the middle of the map, with forest all round it.
+  - The other four biomes and their bases are gone, and so are the Hollow's blight, its lair and keep, and the Hollow creatures that lived there.
+  - Ruins and abandoned houses still stand in the woods, and pests still spawn.
+  - Characters of every faction start in the neighbourhood, since the other factions have no base. The five-character rotation is unchanged.
+  - Set `OtherBiomes` to `true` in the `Gameplay` section of `server.json` to bring everything back.
+- **World generator 12:** worlds are regenerated, and terrain edits and building damage are reset. No protocol change: Build 25 clients still connect.
+
+**Checked:**
+- **Server build and Unity build:** no errors.
+- **The generated map, seed 12345:** all West Wood, with 20 buildings instead of 49 (the neighbourhood, abandoned houses and no others), and every faction's start point in the neighbourhood.
+- **In game, on a test server:** both realms regenerated on start, and a character appears on the neighbourhood's main street in the middle of the map.
+
 ## Build 25
 
 - **Slightly bigger bush shadows:** a bush's contact shadow reaches 0.06 tiles further on each side of its dense base, about 0.5 tiles across instead of 0.4 (`BushGrow` in `Client/Render/ChunkMeshBuilder.cs`). How dark it is hasn't changed.
