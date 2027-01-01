@@ -5,15 +5,64 @@ using HotW.Shared;
 namespace HotW.Client
 {
     /// <summary>
-    /// IMGUI helpers: resolution independent scaling, a dark skin, bars and item icons. The design says
-    /// the UI is not decided yet, so it is plain, functional and easy to replace.
+    /// Shared IMGUI scale, type and controls. StatusPanel owns the in-world HUD.
     /// Item icons can be supplied as textures in Resources/HotW/ItemIcons named by item id (e.g. "12").
     /// </summary>
     public static class UI
     {
         public static float Scale = 1f;
+        // Scale is in raster pixels during repaint. ScreenScale always maps input and world positions.
+        public static float ScreenScale = 1f;
         public static float Width, Height;
         public static GUIStyle Label, LabelSmall, LabelCenter, LabelCenterSmall, LabelBold, Title, Box, Button, Field, Window, Shadowed;
+
+        // Unity 5.4 recalculates the event mouse from the physical display when
+        // entering a layout area or scroll view. Preserve its position in the
+        // smaller render target and convert it back inside the current group.
+        internal static Vector2 RasterPointer;
+        static GUIStyle _buttonIdle, _buttonHot, _toggleIdle, _toggleHot;
+        static readonly GUIContent _caption = new GUIContent();
+
+        static GUIStyle HoverStyle(GUIStyle source, bool hot)
+        {
+            var style = new GUIStyle(source);
+            style.normal = style.hover = hot ? source.hover : source.normal;
+            style.onNormal = style.onHover = hot ? source.onHover : source.onNormal;
+            return style;
+        }
+
+        static GUIStyle MenuStyle(Rect rect, GUIStyle source, GUIStyle idle, GUIStyle hot)
+        {
+            // Only the reduced repaint needs help. Keep native clicks, focus,
+            // held state and keyboard input on the original IMGUI controls.
+            if (Scale == ScreenScale || Event.current.type != EventType.Repaint) return source;
+            return GUI.enabled && rect.Contains(GUIUtility.ScreenToGUIPoint(RasterPointer)) ? hot : idle;
+        }
+
+        public static bool MenuButton(string text, params GUILayoutOption[] options)
+        {
+            _caption.text = text;
+            Rect rect = GUILayoutUtility.GetRect(_caption, Button, options);
+            return MenuButton(rect, text);
+        }
+
+        public static bool MenuButton(Rect rect, string text)
+        {
+            return GUI.Button(rect, text, MenuStyle(rect, Button, _buttonIdle, _buttonHot));
+        }
+
+        // The illustrated HUD paints its own states but keeps native press, drag-off and release.
+        public static bool MenuButton(Rect rect)
+        {
+            return GUI.Button(rect, GUIContent.none, GUIStyle.none);
+        }
+
+        public static bool MenuToggle(bool value, string text)
+        {
+            _caption.text = text;
+            Rect rect = GUILayoutUtility.GetRect(_caption, GUI.skin.toggle);
+            return GUI.Toggle(rect, value, text, MenuStyle(rect, GUI.skin.toggle, _toggleIdle, _toggleHot));
+        }
 
         static bool _ready;
         static Texture2D _white;
@@ -24,6 +73,7 @@ namespace HotW.Client
         {
             float auto = Mathf.Max(0.75f, Mathf.Min(UnityEngine.Screen.width / 1280f, UnityEngine.Screen.height / 720f));
             Scale = Mathf.Clamp(auto * uiScale, 0.5f, 4f);
+            ScreenScale = Scale;
             Width = UnityEngine.Screen.width / Scale;
             Height = UnityEngine.Screen.height / Scale;
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(Scale, Scale, 1f));
@@ -49,7 +99,13 @@ namespace HotW.Client
             Texture2D buttonDown = Solid(new Color(0.42f, 0.32f, 0.2f, 1f));
             Texture2D field = Solid(new Color(0.03f, 0.03f, 0.04f, 1f));
 
+            Font serif = Resources.Load<Font>("HotW/Hud/PTSerif-Regular");
+            Italic = Resources.Load<Font>("HotW/Hud/PTSerif-Italic");
+            Font bold = Resources.Load<Font>("HotW/Hud/PTSerif-Bold");
+            Font display = Resources.Load<Font>("HotW/Hud/Creepster-Regular");
+            GUI.skin.font = serif;
             Label = new GUIStyle(GUI.skin.label);
+            Label.font = serif;
             Label.fontSize = 14;
             Label.normal.textColor = new Color(0.9f, 0.88f, 0.84f);
             Label.wordWrap = true;
@@ -65,24 +121,29 @@ namespace HotW.Client
             LabelCenterSmall.wordWrap = false;
             LabelCenterSmall.padding = new RectOffset(0, 0, 0, 0);
             LabelBold = new GUIStyle(Label);
-            LabelBold.fontStyle = FontStyle.Bold;
+            LabelBold.font = bold;
+            LabelBold.fontStyle = FontStyle.Normal;
             Title = new GUIStyle(Label);
             Title.fontSize = 26;
-            Title.fontStyle = FontStyle.Bold;
+            Title.font = display;
+            Title.fontStyle = FontStyle.Normal;
             Title.alignment = TextAnchor.MiddleCenter;
             Title.normal.textColor = new Color(0.92f, 0.78f, 0.5f);
             Shadowed = new GUIStyle(Label);
             Shadowed.wordWrap = false;
             Shadowed.alignment = TextAnchor.MiddleCenter;
-            Shadowed.fontStyle = FontStyle.Bold;
+            Shadowed.font = bold;
+            Shadowed.fontStyle = FontStyle.Normal;
 
             Box = new GUIStyle(GUI.skin.box);
+            Box.font = serif;
             Box.normal.background = panel;
             Box.normal.textColor = Label.normal.textColor;
             Box.padding = new RectOffset(10, 10, 8, 8);
             Window = new GUIStyle(Box);
 
             Button = new GUIStyle(GUI.skin.button);
+            Button.font = serif;
             Button.normal.background = button;
             Button.hover.background = buttonHover;
             Button.active.background = buttonDown;
@@ -92,7 +153,13 @@ namespace HotW.Client
             Button.padding = new RectOffset(8, 8, 5, 5);
             Button.richText = true;
 
+            _buttonIdle = HoverStyle(Button, false);
+            _buttonHot = HoverStyle(Button, true);
+            _toggleIdle = HoverStyle(GUI.skin.toggle, false);
+            _toggleHot = HoverStyle(GUI.skin.toggle, true);
+
             Field = new GUIStyle(GUI.skin.textField);
+            Field.font = serif;
             Field.normal.background = field;
             Field.focused.background = field;
             Field.hover.background = field;
@@ -167,14 +234,104 @@ namespace HotW.Client
             if (!string.IsNullOrEmpty(text)) ShadowLabel(r, text, Color.white, LabelCenter);
         }
 
+        // Labels painted only during Repaint must not allocate IMGUI control
+        // IDs. Otherwise chat gets a different ID when handling keyboard events.
+        static readonly GUIContent _paintText = new GUIContent();
+        static void PaintText(Rect rect, string text, GUIStyle style)
+        {
+            _paintText.text = text;
+            style.Draw(rect, _paintText, false, false, false, false);
+        }
+
         public static void ShadowLabel(Rect r, string text, Color color, GUIStyle style)
         {
+            if (Event.current.type != EventType.Repaint) return;
             Color old = style.normal.textColor;
             style.normal.textColor = new Color(0f, 0f, 0f, color.a * 0.85f);
-            GUI.Label(new Rect(r.x + 1, r.y + 1, r.width, r.height), text, style);
+            PaintText(new Rect(r.x + 1, r.y + 1, r.width, r.height), text, style);
             style.normal.textColor = color;
-            GUI.Label(r, text, style);
+            PaintText(r, text, style);
             style.normal.textColor = old;
+        }
+
+        // Request PT Serif at the actual display size and align to physical pixels.
+        // Resampling a small glyph through the UI scale blurs the thin serifs.
+        internal static Font Italic;
+        static GUIStyle _type;
+        public static void PixelLabel(Rect box, string text, Color color, float size, TextAnchor align = TextAnchor.MiddleCenter,
+                  bool display = false, bool bold = false, bool outline = false, bool italic = false)
+        {
+            if (Event.current.type != EventType.Repaint || string.IsNullOrEmpty(text)) return;
+            if (_type == null) _type = new GUIStyle(LabelCenterSmall);
+            _type.richText = false;
+            _type.font = display ? Title.font : bold ? LabelBold.font : italic && Italic != null ? Italic : Label.font;
+            _type.alignment = align;
+            float s = Scale;
+            // Preserve a full stroke on small serifs at the reduced raster size.
+            float pixels = size * s;
+            _type.fontSize = Mathf.Max(8, Scale < ScreenScale && pixels < 13f
+                ? Mathf.CeilToInt(pixels) : Mathf.RoundToInt(pixels));
+            Rect px = new Rect(Mathf.Round(box.x * s), Mathf.Round(box.y * s), Mathf.Round(box.width * s), Mathf.Round(box.height * s));
+            if (text.Length > 3)
+            {
+                float w = _type.CalcSize(new GUIContent(text)).x;
+                if (w > px.width) _type.fontSize = Mathf.Max(8, Mathf.FloorToInt(_type.fontSize * px.width / w));
+            }
+            Matrix4x4 old = GUI.matrix;
+            try
+            {
+                GUI.matrix = Matrix4x4.identity;
+                if (outline)
+                {
+                    // One raster pixel around the glyphs even at reduced HUD resolution.
+                    float edge = Mathf.Max(1, Mathf.Round(_type.fontSize / 16f));
+                    _type.normal.textColor = Color.black;
+                    for (int y = -1; y <= 1; y++)
+                        for (int x = -1; x <= 1; x++)
+                            if (x != 0 || y != 0)
+                                PaintText(new Rect(px.x + x * edge, px.y + y * edge, px.width, px.height), text, _type);
+                    _type.normal.textColor = color;
+                    PaintText(px, text, _type);
+                }
+                else ReliefLabel(px, text, color, bold);
+            }
+            finally { GUI.matrix = old; }
+        }
+
+        // A one-pixel shaded edge keeps fine serifs intact. Reserve the second
+        // highlight pass for lettering large enough to read the change in light.
+        static void ReliefLabel(Rect px, string text, Color ink, bool bold)
+        {
+            bool raised = bold && _type.fontSize >= 13;
+            float step = Mathf.Max(1, Mathf.Round(_type.fontSize / 18f));
+            Rect shadow = px;
+            shadow.x += step;
+            shadow.y += raised ? step * 2 : step;
+            _type.normal.textColor = new Color(.014f, .004f, .007f, .97f);
+            PaintText(shadow, text, _type);
+            if (_type.fontSize >= 11)
+            {
+                shadow.x = px.x;
+                shadow.y = px.y + step;
+                _type.normal.textColor = new Color(ink.r * .23f, ink.g * .16f, ink.b * .12f, .98f);
+                PaintText(shadow, text, _type);
+            }
+            if (!raised)
+            {
+                _type.normal.textColor = ink;
+                PaintText(px, text, _type);
+                return;
+            }
+            // Shade the lower strokes without double-printing the top serifs.
+            float split = Mathf.Round(px.height * .5f);
+            _type.normal.textColor = ink;
+            GUI.BeginClip(new Rect(px.x, px.y, px.width, split));
+            PaintText(new Rect(0, 0, px.width, px.height), text, _type);
+            GUI.EndClip();
+            _type.normal.textColor = new Color(ink.r * .94f, ink.g * .91f, ink.b * .87f, ink.a);
+            GUI.BeginClip(new Rect(px.x, px.y + split, px.width, px.height - split));
+            PaintText(new Rect(0, -split, px.width, px.height), text, _type);
+            GUI.EndClip();
         }
 
         public static string Hex(Color c)
@@ -187,59 +344,35 @@ namespace HotW.Client
             return "<color=#" + Hex(c) + ">" + text + "</color>";
         }
 
-        /// <summary>Draws an item: its icon if one was supplied, otherwise a coloured tile with initials.</summary>
+        /// <summary>Draws an item: its icon if one was supplied, otherwise the red question mark.</summary>
         public static void Item(Rect r, ItemStack s)
         {
             ItemDef d = s.Def;
             if (d == null) return;
+            float unit = r.width / 49f;
             Texture2D icon;
             if (!_icons.TryGetValue(d.Id, out icon))
             {
-                icon = Resources.Load<Texture2D>("HotW/ItemIcons/" + d.Id);
+                icon = Resources.Load<Texture2D>("HotW/ItemIcons/" + d.Id) ?? Resources.Load<Texture2D>("HotW/Hud/Unknown");
                 _icons[d.Id] = icon;
             }
             if (icon != null)
             {
                 GUI.DrawTexture(new Rect(r.x + 3, r.y + 3, r.width - 6, r.height - 6), icon, ScaleMode.ScaleToFit);
             }
-            else
-            {
-                Color c = TilePalette.FromHex(d.Color);
-                Rect inner = new Rect(r.x + 5, r.y + 5, r.width - 10, r.height - 10);
-                Rect(inner, c * 0.55f + new Color(0, 0, 0, 0.45f));
-                Frame(inner, c, 2f);
-                ShadowLabel(inner, Initials(d.Name), Color.white, r.height < 40f ? LabelCenterSmall : LabelCenter);
-            }
-            if ((d.IsWeapon || d.IsGear) && r.height >= 40f)
-                ShadowLabel(new Rect(r.x + 4, r.y + 2, r.width, 14), "T" + d.Tier, new Color(1f, 0.9f, 0.6f), LabelSmall);
+
+            if (d.IsWeapon || d.IsGear)
+                PixelLabel(new Rect(r.x + 5 * unit, r.y + 2 * unit, r.width - 10 * unit, 14 * unit),
+                    "T" + d.Tier, new Color(1f, .94f, .7f), 11f * unit, TextAnchor.MiddleLeft, bold: true, outline: true);
+            string count = null;
             if (d.Weapon == WeaponType.Firearm && d.Ammo != AmmoType.None)
-                ShadowLabel(new Rect(r.x, r.yMax - 17, r.width - 4, 16), s.Ammo.ToString(), Color.white, RightSmall);
-            else if (d.Stackable && s.Count > 1)
-                ShadowLabel(new Rect(r.x, r.yMax - 17, r.width - 4, 16), "x" + s.Count, Color.white, RightSmall);
+                count = s.Ammo + "/" + d.AmmoCapacity;
+            else if (d.Stackable && s.Count > 1) count = "x" + s.Count;
+            if (count != null)
+                PixelLabel(new Rect(r.x + 13 * unit, r.yMax - 18 * unit, r.width - 18 * unit, 15 * unit),
+                    count, Color.white, 11f * unit, TextAnchor.MiddleRight);
         }
 
-        static GUIStyle _rightSmall;
-        static GUIStyle RightSmall
-        {
-            get
-            {
-                if (_rightSmall == null)
-                {
-                    _rightSmall = new GUIStyle(LabelSmall);
-                    _rightSmall.alignment = TextAnchor.LowerRight;
-                    _rightSmall.wordWrap = false;
-                }
-                return _rightSmall;
-            }
-        }
-
-        static string Initials(string name)
-        {
-            if (string.IsNullOrEmpty(name)) return "?";
-            string[] parts = name.Split(' ');
-            if (parts.Length == 1) return name.Substring(0, Mathf.Min(2, name.Length));
-            return (parts[0].Substring(0, 1) + parts[parts.Length - 1].Substring(0, 1)).ToUpperInvariant();
-        }
 
         /// <summary>Mouse position in scaled GUI coordinates (valid outside OnGUI too).</summary>
         public static Vector2 MouseGui
@@ -247,7 +380,7 @@ namespace HotW.Client
             get
             {
                 Vector3 m = Input.mousePosition;
-                return new Vector2(m.x / Scale, (UnityEngine.Screen.height - m.y) / Scale);
+                return new Vector2(m.x / ScreenScale, (UnityEngine.Screen.height - m.y) / ScreenScale);
             }
         }
     }

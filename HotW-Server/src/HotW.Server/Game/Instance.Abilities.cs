@@ -4,101 +4,167 @@ using HotW.Shared;
 
 namespace HotW.Server.Game;
 
-/// <summary>Chain abilities (Space), stuns and healing.</summary>
+/// <summary>Active ability gear (Shift), stuns and healing.</summary>
 public sealed partial class Instance
 {
-    /// <summary>Uses the ability of the equipped chain, aimed at a point in the world.</summary>
+    // The landing point is fixed on release. Resolve targets only when the volley lands.
+    readonly List<(PlayerEntity Caster, int Space, EntityActionMsg Flight)> _blindVolleys = new();
+
     public void UseAbility(PlayerEntity p, float x, float z)
     {
-        if (!p.Alive || p.Removed || !float.IsFinite(x) || !float.IsFinite(z)) return;
-        if (p.Sim.Stun > 0f) return;
-        ItemDef chain = p.Equipped(InventoryLayout.Chain);
-        if (chain == null || chain.Ability == ChainAbility.None)
+        if (!p.Alive || p.Removed || p.Sim.Stun > 0 || Time < p.AbilityReadyAt ||
+            !float.IsFinite(x) || !float.IsFinite(z)) return;
+        ItemDef gear = p.Equipped(InventoryLayout.Ability);
+        if (gear == null || gear.Category != ItemCategory.Ability || gear.Ability == GearAbility.None)
         {
-            p.Session.Notice(chain == null
-                ? "Wear a chain to use an ability."
-                : $"The {chain.Name} has no ability. Chains of tier {Balance.AbilityMinTier} and above do.", NoticeKind.Warning);
+            p.Session.Notice(gear?.Category == ItemCategory.Ability ? "No active effect yet." : "Equip an ability item first.", NoticeKind.Warning);
             return;
         }
-        if (Time < p.AbilityReadyAt) return;
-
-        float dx = x - p.X, dz = z - p.Z;
-        float d = MathF.Sqrt(dx * dx + dz * dz);
-        if (d > Balance.AbilityRange)
+        switch (gear.Ability)
         {
-            x = p.X + dx / d * Balance.AbilityRange;
-            z = p.Z + dz / d * Balance.AbilityRange;
-            d = Balance.AbilityRange;
-        }
-        int tier = chain.Tier;
-        switch (chain.Ability)
-        {
-            case ChainAbility.HealBurst:
-            {
-                int amount = Balance.HealAmount(tier);
-                QueryNear(p.X, p.Z, Balance.HealRadius + 1f, _query);
-                List<ServerEntity> healed = new(_query);
-                foreach (ServerEntity t in healed)
+            case GearAbility.Vanish:
+                float seconds = Balance.VanishSeconds(gear.Tier);
+                p.VanishUntil = Time + seconds;
+                p.DetectionRadius = Balance.DetectionRadius(gear.Tier);
+                SendNear(new EntityActionMsg { Id=p.Id, Action=EntityActionType.Vanished, Param=seconds },
+                    p.Space, p.X, p.Z, ViewRadius + 4);
+                foreach (NpcEntity n in _npcs)
                 {
-                    if (!t.Alive || t.Removed || t.Space != p.Space || t.Kind == EntityKind.LootBag) continue;
-                    if (Dist(p, t) > Balance.HealRadius + t.Radius || !IsFriendlyTo(t, p.Faction)) continue;
-                    Heal(t, p, amount);
+                    if (n.Space != p.Space || Detects(n, p)) continue;
+                    n.Aggro.Remove(p.Id);
+                    if (n.TargetId == p.Id) LoseTarget(n);
                 }
                 break;
-            }
-            case ChainAbility.Blast:
-            {
-                if (!LineOfSight(p.X, p.Z, x, z))
+            case GearAbility.Fear:
+                float radius = Balance.FearRadius(gear.Tier);
+                SendNear(new EntityActionMsg { Id=p.Id, Action=EntityActionType.FearWave, Param=radius },
+                    p.Space, p.X, p.Z, ViewRadius + 4);
+                AffectEnemies(p, p.X, p.Z, radius, true);
+                break;
+            case GearAbility.Blind:
+                float dx=x-p.X, dz=z-p.Z;
+                float distance=MathF.Sqrt(dx*dx+dz*dz);
+                if (!float.IsFinite(distance)) return;
+                if (distance > Balance.AbilityRange)
+                {
+                    x=p.X+dx/distance*Balance.AbilityRange;
+                    z=p.Z+dz/distance*Balance.AbilityRange;
+                }
+                if (!LineOfSight(p.X,p.Z,x,z) || SpaceAt(x,z) != p.Space)
                 {
                     p.Session.Notice("You can't see that spot.", NoticeKind.Warning);
                     return;
                 }
-                int damage = Balance.BlastDamage(tier);
-                QueryNear(x, z, Balance.BlastRadius + 1.5f, _query);
-                List<ServerEntity> hits = new();
-                foreach (ServerEntity t in _query)
-                    if (CanHit(p, t) && Dist(x, z, t.X, t.Z) <= Balance.BlastRadius + t.Radius) hits.Add(t);
-                foreach (ServerEntity t in hits)
-                {
-                    if (!p.Alive || p.Removed) break;
-                    Damage(t, p, damage, 0, WeaponType.None);
-                }
+                var flight = new EntityActionMsg { Id=p.Id, Action=EntityActionType.BlindVolley,
+                    FromX=p.X, FromZ=p.Z, ToX=x, ToZ=z, Started=Time, Param=Balance.BlindRadius(gear.Tier) };
+                _blindVolleys.Add((p,p.Space,flight));
+                SendNear(flight,p.Space,p.X,p.Z,ViewRadius+Balance.AbilityRange);
                 break;
-            }
-            case ChainAbility.Haste:
-            {
-                QueryNear(p.X, p.Z, Balance.HasteRadius + 1f, _query);
-                foreach (ServerEntity t in _query)
-                {
-                    if (t is not PlayerEntity o || !o.Alive || o.Space != p.Space || Dist(p, o) > Balance.HasteRadius) continue;
-                    if (!IsFriendlyTo(o, p.Faction)) continue;
-                    o.HasteUntil = Time + Balance.HasteSeconds;
-                    o.StatsDirty = true;
-                    if (o != p) o.Session.Notice($"{p.Name} hastens you.");
-                }
-                break;
-            }
-            default:
-                return;
+            default: return;
         }
-        p.AbilityReadyAt = Time + Balance.AbilityCooldown(chain.Ability);
-        // Param: ability id * 100 + distance to the target point (the client draws the effect there).
-        EntityActionMsg m = new()
-        {
-            Id = p.Id,
-            Action = EntityActionType.Ability,
-            Angle = MathUtil.QuantizeAngle(MathF.Atan2(z - p.Z, x - p.X)),
-            Param = chain.Ability * 100 + MathF.Min(d, 99f)
-        };
-        SendNear(m, p.Space, p.X, p.Z, ViewRadius + 4);
+        p.LastAbility = gear.Ability;
+        p.AbilityReadyAt = Time + Balance.AbilityCooldown(gear.Ability);
     }
 
-    /// <summary>Same faction, or a playable faction that regards this one at least tolerably.</summary>
-    bool IsFriendlyTo(ServerEntity t, int faction)
+    void TickBlindVolleys()
     {
-        if (t.Faction == faction) return true;
-        if (!Factions.IsPlayable(t.Faction) || !Factions.IsPlayable(faction)) return false;
-        return Rep.Level(t.Faction, faction) >= RepLevel.Tolerated;
+        for (int i=_blindVolleys.Count-1; i>=0; i--)
+        {
+            var shot = _blindVolleys[i];
+            EntityActionMsg m = shot.Flight;
+            if (Time - m.Started < Balance.BlindFlight) continue;
+            _blindVolleys.RemoveAt(i);
+            if (!shot.Caster.Removed && shot.Caster.Space == shot.Space)
+                AffectEnemies(shot.Caster, m.ToX, m.ToZ, m.Param, false);
+        }
+    }
+
+    void AffectEnemies(PlayerEntity caster, float x, float z, float radius, bool fear)
+    {
+        QueryNear(x, z, radius, _query);
+        foreach (ServerEntity e in _query)
+        {
+            if (e is not NpcEntity n || !n.Targetable || n.Invulnerable || n.Space != caster.Space ||
+                !IsHostileTo(n, caster) || Dist(x,z,n.X,n.Z) > radius || !LineOfSight(x,z,n.X,n.Z)) continue;
+            // Cancel the committed aim and its telegraph together. Already fired projectiles remain dangerous.
+            if (n.Windup != null || n.Swing != null) Action(n, EntityActionType.Interrupt, 0, 0);
+            n.Windup = null;
+            n.Swing = null;
+            n.Sim.CastProgress = 0;
+            n.Sim.AttackCooldown = 0;
+            n.WantsCast = n.Asleep = false;
+            n.RecoveryUntil = n.RerollMoveAt = n.RerollAimAt = 0;
+            n.ObservedTarget = 0;
+            n.Path.Clear();
+            n.NextThink = Time + Balance.ControlSeconds;
+            if (fear) n.FearUntil = Time + Balance.ControlSeconds;
+            else n.BlindUntil = Time + Balance.ControlSeconds;
+            Action(n, fear ? EntityActionType.Feared : EntityActionType.Blinded, 0, Balance.ControlSeconds);
+        }
+    }
+
+    // Visibility affects acquisition and pursuit only. A committed strike can still connect.
+    bool Detects(NpcEntity n, ServerEntity t)
+    {
+        if (t is not PlayerEntity p || p.VanishUntil <= Time) return true;
+        return Dist(n,p) <= p.DetectionRadius && LineOfSight(n.X,n.Z,p.X,p.Z);
+    }
+
+    void LoseTarget(NpcEntity n)
+    {
+        n.TargetId = n.ObservedTarget = 0;
+        n.WantsCast = false;
+        n.Path.Clear();
+        n.NextThink = Time;
+        if (n.State == AiState.Chase) n.State = AiState.Idle;
+    }
+
+    // Keep headings stable between decisions. Use normal player simulation for collisions,
+    // magazine use, attack timing and telegraphs. Fear takes priority while both are active.
+    void DisorientedInput(NpcEntity n, bool afraid)
+    {
+        if (Time >= n.RerollMoveAt)
+        {
+            n.RerollMoveAt = Time + .4 + _rng.NextDouble() * .48;
+            n.PanicX = n.PanicZ = 0;
+            if (!n.IsStatic)
+            {
+                float start = (float)_rng.NextDouble() * MathF.Tau;
+                for (int k=0; k<8; k++)
+                {
+                    float heading = start + k * 2.4f;
+                    float mx = MathF.Cos(heading), mz = MathF.Sin(heading);
+                    float x=n.X+mx, z=n.Z+mz;
+                    if (SpaceAt(x,z) != n.Space || !WalkLineClear(n,x,z)) continue;
+                    n.PanicX=mx; n.PanicZ=mz;
+                    break;
+                }
+            }
+        }
+        float aim = MathF.Atan2(n.PanicZ,n.PanicX);
+        byte buttons=0;
+        if (!afraid)
+        {
+            if (Time >= n.RerollAimAt)
+            {
+                n.RerollAimAt = Time + .3 + .35 * _rng.NextDouble();
+                n.BlindAim = (float)_rng.NextDouble() * MathF.Tau;
+            }
+            aim = n.BlindAim;
+            if (n.Ctx.Weapon != null && n.Sim.AttackCooldown <= 0 && n.Swing == null)
+            {
+                QueryNear(n.X,n.Z,Balance.BlindSight,_query);
+                foreach (var t in _query)
+                {
+                    if (t.Space != n.Space || t.Invulnerable || !IsHostileTo(n,t) || !Detects(n,t) ||
+                        Dist(n,t) > Balance.BlindSight || !LineOfSight(n.X,n.Z,t.X,t.Z)) continue;
+                    buttons = PlayerInput.Primary;
+                    break;
+                }
+            }
+        }
+        n.Input = new PlayerInput { MoveX=MathUtil.QuantizeAxis(n.PanicX), MoveZ=MathUtil.QuantizeAxis(n.PanicZ),
+            Aim=MathUtil.QuantizeAngle(aim), Buttons=buttons };
     }
 
     void Heal(ServerEntity t, ServerEntity source, int amount)
@@ -122,25 +188,13 @@ public sealed partial class Instance
         if (duration < 0.05f) return;
         t.Sim.Stun = MathF.Max(t.Sim.Stun, duration);
         t.Swing = null;
-        SendNear(new EntityActionMsg { Id = t.Id, Action = EntityActionType.Stunned, Param = duration }, t.Space, t.X, t.Z, ViewRadius + 4);
-    }
-
-    /// <summary>The biome whose loot an NPC carries: its faction's, or for pests and the Hollow, where it lives.</summary>
-    int LootBiome(NpcEntity n)
-    {
-        if (Factions.IsPlayable(n.Faction)) return n.Faction;
-        if (n.Def.Biome != 0) return n.Def.Biome;
-        float x = n.HomeX, z = n.HomeZ;
-        if (n.Space >= 0)
+        if (t is PlayerEntity player) CancelReload(player);
+        else if (t.Sim.ReloadLeft > 0)
         {
-            BuildingInfo b = Layout.BuildingById(n.Space);
-            if (b == null) return 0;
-            x = b.OutX;
-            z = b.OutZ;
+            t.Sim.ReloadLeft = t.Sim.ReloadTotal = 0;
+            Action(t, EntityActionType.Reload, t.Sim.Facing, 0);
         }
-        int tx = (int)x, tz = (int)z;
-        if (tx < 0 || tz < 0 || tx >= Layout.MainWidth || tz >= Map.Height) return 0;
-        return Layout.BiomeAt(tx, tz);
+        SendNear(new EntityActionMsg { Id = t.Id, Action = EntityActionType.Stunned, Param = duration }, t.Space, t.X, t.Z, ViewRadius + 4);
     }
 
     /// <summary>A loot bag's contents changed: refresh it for anyone looking into it.</summary>

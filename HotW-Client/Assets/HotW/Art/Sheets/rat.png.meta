@@ -14,6 +14,10 @@ TextureImporter:
     21300014: rat_r3_c1
     21300016: rat_r4_c0
     21300018: rat_r4_c1
+    21300020: rat_r5_c0
+    21300022: rat_r5_c1
+    21300024: rat_r6_c0
+    21300026: rat_r6_c1
   serializedVersion: 2
   mipmaps:
     mipMapMode: 0
@@ -54,7 +58,7 @@ TextureImporter:
   alignment: 0
   spritePivot: {x: 0.5, y: 0.5}
   spriteBorder: {x: 0, y: 0, z: 0, w: 0}
-  spritePixelsToUnits: 24
+  spritePixelsToUnits: 64
   alphaIsTransparency: 1
   spriteTessellationDetail: -1
   textureType: 8
@@ -67,11 +71,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 96
-        width: 24
-        height: 24
+        y: 384
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -79,12 +83,12 @@ TextureImporter:
       name: rat_r0_c1
       rect:
         serializedVersion: 2
-        x: 24
-        y: 96
-        width: 24
-        height: 24
+        x: 144
+        y: 384
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -93,11 +97,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 72
-        width: 24
-        height: 24
+        y: 320
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -105,12 +109,12 @@ TextureImporter:
       name: rat_r1_c1
       rect:
         serializedVersion: 2
-        x: 24
-        y: 72
-        width: 24
-        height: 24
+        x: 144
+        y: 320
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -119,11 +123,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 48
-        width: 24
-        height: 24
+        y: 256
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -131,12 +135,12 @@ TextureImporter:
       name: rat_r2_c1
       rect:
         serializedVersion: 2
-        x: 24
-        y: 48
-        width: 24
-        height: 24
+        x: 144
+        y: 256
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -145,11 +149,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 24
-        width: 24
-        height: 24
+        y: 192
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -157,12 +161,12 @@ TextureImporter:
       name: rat_r3_c1
       rect:
         serializedVersion: 2
-        x: 24
-        y: 24
-        width: 24
-        height: 24
+        x: 144
+        y: 192
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -171,11 +175,11 @@ TextureImporter:
       rect:
         serializedVersion: 2
         x: 0
-        y: 0
-        width: 24
-        height: 24
+        y: 128
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1
@@ -183,12 +187,64 @@ TextureImporter:
       name: rat_r4_c1
       rect:
         serializedVersion: 2
-        x: 24
-        y: 0
-        width: 24
-        height: 24
+        x: 144
+        y: 128
+        width: 144
+        height: 64
       alignment: 9
-      pivot: {x: 0.5, y: 0.041666668}
+      pivot: {x: 0.5, y: 0.015625}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      tessellationDetail: -1
+    - serializedVersion: 2
+      name: rat_r5_c0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 64
+        width: 144
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.015625}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      tessellationDetail: -1
+    - serializedVersion: 2
+      name: rat_r5_c1
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 64
+        width: 144
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.015625}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      tessellationDetail: -1
+    - serializedVersion: 2
+      name: rat_r6_c0
+      rect:
+        serializedVersion: 2
+        x: 0
+        y: 0
+        width: 144
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.015625}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      outline: []
+      tessellationDetail: -1
+    - serializedVersion: 2
+      name: rat_r6_c1
+      rect:
+        serializedVersion: 2
+        x: 144
+        y: 0
+        width: 144
+        height: 64
+      alignment: 9
+      pivot: {x: 0.5, y: 0.015625}
       border: {x: 0, y: 0, z: 0, w: 0}
       outline: []
       tessellationDetail: -1

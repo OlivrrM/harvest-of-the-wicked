@@ -12,6 +12,8 @@ namespace HotW.Shared
         public const byte Whip = 4;
         public const byte ButtonMask = 7;
 
+        // Pointer distance in 1/64 tiles. Zero means directional input (controller).
+        public byte AimDistance;
         public uint Seq;
         public sbyte MoveX;
         public sbyte MoveZ;
@@ -46,6 +48,7 @@ namespace HotW.Shared
             w.WriteSByte(MoveZ);
             w.WriteUShort(Aim);
             w.WriteByte(Buttons);
+            if ((Buttons & Primary) != 0) w.WriteByte(AimDistance);
         }
 
         public static PlayerInput Read(PacketReader r)
@@ -56,6 +59,7 @@ namespace HotW.Shared
             i.MoveZ = r.ReadSByte();
             i.Aim = r.ReadUShort();
             i.Buttons = (byte)(r.ReadByte() & ButtonMask);
+            if ((i.Buttons & Primary) != 0) i.AimDistance = r.ReadByte();
             return i;
         }
     }
@@ -88,8 +92,12 @@ namespace HotW.Shared
         public float Focus;
         /// <summary>Seconds of stun left: a stunned combatant can neither move nor attack.</summary>
         public float Stun;
+        public float ReloadLeft, ReloadTotal;
+        public float HitSlow, PushX, PushZ;
         /// <summary>Right click has been held since the last dash: a player must release it before dashing again.</summary>
         public bool DashLatch;
+        // Weapon owed a return stroke while primary stays down. Replayed with unacknowledged inputs.
+        public ushort BackhandWeapon;
         /// <summary>Seconds left of the slow Finesse recovery after a dash.</summary>
         public float FinesseWait;
 
@@ -112,7 +120,13 @@ namespace HotW.Shared
             w.WriteFloat(Finesse);
             w.WriteFloat(Focus);
             w.WriteFloat(Stun);
+            w.WriteFloat(PushZ);
+            w.WriteFloat(PushX);
+            w.WriteFloat(HitSlow);
+            w.WriteFloat(ReloadTotal);
+            w.WriteFloat(ReloadLeft);
             w.WriteByte((byte)(DashLatch ? 1 : 0));
+            w.WriteUShort(BackhandWeapon);
             w.WriteFloat(FinesseWait);
         }
 
@@ -134,7 +148,13 @@ namespace HotW.Shared
             s.Finesse = r.ReadFiniteFloat();
             s.Focus = r.ReadFiniteFloat();
             s.Stun = r.ReadFiniteFloat();
+            s.PushZ = r.ReadFiniteFloat();
+            s.PushX = r.ReadFiniteFloat();
+            s.HitSlow = r.ReadFiniteFloat();
+            s.ReloadTotal = r.ReadFiniteFloat();
+            s.ReloadLeft = r.ReadFiniteFloat();
             s.DashLatch = r.ReadByte() != 0;
+            s.BackhandWeapon = r.ReadUShort();
             s.FinesseWait = r.ReadFiniteFloat();
             return s;
         }
@@ -155,8 +175,10 @@ namespace HotW.Shared
         public bool UsesResources;
         public float ManaMax;
         public float FinesseMax;
-        /// <summary>Total Deadeye (narrows the shot arc).</summary>
-        public int Deadeye;
+        /// <summary>Total Precision (narrows the shot arc).</summary>
+        public int Precision;
+        public int Haste;
+        public int Quickness;
         /// <summary>Seed for the shot arc (the entity id), shared by client and server.</summary>
         public int Seed;
     }
@@ -170,7 +192,8 @@ namespace HotW.Shared
         CastRelease = 4,
         DashStart = 5,
         DashEnd = 6,
-        PistolWhip = 7
+        PistolWhip = 7,
+        Backhand = 8
     }
 
     public struct SimEvent
@@ -206,6 +229,22 @@ namespace HotW.Shared
             s.DashCooldown = Math.Max(0f, s.DashCooldown - dt);
             s.Flags = 0;
             if (!input.HasSecondary) s.DashLatch = false;
+            if (!input.HasPrimary || s.Stun > 0f || !ctx.CanAttack || ctx.Weapon == null ||
+                ctx.Weapon.Id != s.BackhandWeapon) s.BackhandWeapon = 0;
+
+            // Impulses move through the same wall and doorway collision as walking, even during a stun.
+            float speed = ctx.MoveSpeed;
+            if (s.HitSlow > 0f && dt > 0f)
+            {
+                float step = Math.Min(dt, s.HitSlow);
+                // Include the first tick and only the affected fraction of the last one.
+                speed *= 1f - Balance.HitSlowFraction * Balance.SlowTaken(ctx.Quickness) * (step / dt);
+                Collision.Move(ctx.Map, ref s.X, ref s.Z, s.PushX * step, s.PushZ * step, ctx.Radius, ctx.Faction);
+                float decay = Math.Max(0, 1f - 9f * step);
+                s.PushX *= decay;
+                s.PushZ *= decay;
+                s.HitSlow = Math.Max(0, s.HitSlow - dt);
+            }
 
             if (s.Stun > 0f)
             {
@@ -226,12 +265,15 @@ namespace HotW.Shared
                 return;
             }
 
-            bool attacking = input.HasPrimary || input.HasSecondary || input.HasWhip;
+            bool secondary = input.HasSecondary && (ctx.Weapon == null ||
+                ctx.Weapon.Weapon != WeaponType.Melee || ctx.Weapon.CanDash);
+            bool attacking = input.HasPrimary || secondary || input.HasWhip;
             if (attacking) s.Facing = aim;
             else if (moving) s.Facing = (float)Math.Atan2(mz, mx);
 
-            float speed = ctx.MoveSpeed;
-            ItemDef w = ctx.CanAttack ? ctx.Weapon : null;
+            // Only the server clock can finish a reload, even when inputs arrive in a burst.
+            if (s.ReloadLeft > 0f) speed *= Balance.ReloadMoveScale(ctx.Precision);
+            ItemDef w = ctx.CanAttack && s.ReloadLeft <= 0f ? ctx.Weapon : null;
             bool casting = false, swinging = false;
             bool usesFocus = false;
 
@@ -244,7 +286,7 @@ namespace HotW.Shared
                         float dashCost = Balance.DashCost(w.Tier);
                         // Players press right click once per dash; holding it does not repeat (NPC AI is exempt).
                         bool dashPressed = input.HasSecondary && !(ctx.UsesResources && s.DashLatch);
-                        if (dashPressed && w.Tier > 1 && s.DashCooldown <= 0f && (!ctx.UsesResources || s.Finesse >= dashCost))
+                        if (dashPressed && w.CanDash && s.DashCooldown <= 0f && (!ctx.UsesResources || s.Finesse >= dashCost))
                         {
                             if (ctx.UsesResources)
                             {
@@ -252,6 +294,7 @@ namespace HotW.Shared
                                 s.DashLatch = true;
                                 s.FinesseWait = Balance.FinesseDashRecovery;
                             }
+                            s.BackhandWeapon = 0;
                             s.DashTime = Balance.DashDuration;
                             s.DashAngle = aim;
                             s.DashCooldown = Balance.DashCooldownFor(w.Cooldown);
@@ -265,8 +308,12 @@ namespace HotW.Shared
                         swinging = input.HasPrimary;
                         if (input.HasPrimary && s.AttackCooldown <= 0f)
                         {
-                            s.AttackCooldown = w.Cooldown;
-                            Emit(events, SimEventType.MeleeSwing, aim, s);
+                            s.AttackCooldown = Balance.AttackCooldown(w, ctx.Haste);
+                            bool chopping = w.IsTool && MeleeSim.TreeTarget(ctx.Map,s.X,s.Z,aim,w.Range) >= 0;
+                            bool alternate = !chopping && ctx.UsesResources && w.Style == MeleeStyle.Swing;
+                            bool backhand = alternate && s.BackhandWeapon != 0;
+                            s.BackhandWeapon = alternate && !backhand ? w.Id : (ushort)0;
+                            Emit(events, backhand ? SimEventType.Backhand : SimEventType.MeleeSwing, aim, s);
                         }
                         break;
                     }
@@ -284,7 +331,7 @@ namespace HotW.Shared
                             usesFocus = true;
                             if (aiming)
                             {
-                                int surplus = Balance.DeadeyeSurplus(ctx.Deadeye, w.Tier);
+                                int surplus = Balance.PrecisionSurplus(ctx.Precision, w.Tier);
                                 float rate = 1f / Math.Max(0.05f, Balance.GunFocusTime(w.GunClass, surplus));
                                 if (!moving) rate *= Balance.StillFocusMultiplier;
                                 s.Focus = Math.Min(1f, s.Focus + rate * dt);
@@ -293,6 +340,8 @@ namespace HotW.Shared
                             {
                                 LoseFocus(ref s, dt);
                             }
+                            // Apply before firing, including the first walking tick and a shot on scope release.
+                            if (moving) s.Focus = Math.Min(s.Focus, Balance.WalkingFocusLimit);
                         }
                         // Out of ammunition, left click becomes a pistol whip.
                         bool whip = input.HasWhip || (input.HasPrimary && !ctx.HasAmmo && w.Ammo != AmmoType.None);
@@ -306,13 +355,13 @@ namespace HotW.Shared
                         }
                         else if (input.HasPrimary && s.AttackCooldown <= 0f && ctx.HasAmmo)
                         {
-                            s.AttackCooldown = w.Cooldown;
+                            s.AttackCooldown = Balance.AttackCooldown(w, ctx.Haste);
                             s.ShotSeq++;
                             float shot = aim;
                             if (ctx.UsesResources)
                             {
                                 // Shots fly somewhere within the current arc; aiming narrows it.
-                                int surplus = Balance.DeadeyeSurplus(ctx.Deadeye, w.Tier);
+                                int surplus = Balance.PrecisionSurplus(ctx.Precision, w.Tier);
                                 float arc = Balance.GunArc(w.GunClass, surplus, s.Focus) * MathUtil.Deg2Rad;
                                 shot += Balance.ShotSpread(ctx.Seed, s.ShotSeq) * arc;
                                 s.Focus = Math.Max(0f, s.Focus - Balance.GunRecoil(w.GunClass));
@@ -324,9 +373,9 @@ namespace HotW.Shared
 
                     case WeaponType.Orb:
                     {
-                        float castTime = Math.Max(0.05f, w.CastTime);
+                        float castTime = Balance.CastDuration(w, ctx.Haste);
                         float castCost = Balance.OrbCastCost(w.Tier), boltCost = Balance.OrbBoltCost(w.Tier);
-                        bool canCast = !ctx.UsesResources || s.Mana >= castCost;
+                        bool canCast = w.CanChargeOrb && (!ctx.UsesResources || s.Mana >= castCost);
                         if (input.HasSecondary && !moving && canCast)
                         {
                             casting = true;
@@ -341,9 +390,9 @@ namespace HotW.Shared
                                 Emit(events, SimEventType.CastRelease, aim, s);
                             }
                         }
-                        else if (moving)
+                        else if (moving || !w.CanChargeOrb)
                         {
-                            // Moving cancels the cast instantly.
+                            // Moving or equipping a starter orb cancels a charge immediately.
                             s.CastProgress = 0f;
                         }
                         else
@@ -354,7 +403,7 @@ namespace HotW.Shared
                         {
                             if (ctx.UsesResources) s.Mana -= boltCost;
                             s.ManaWait = Balance.ManaRegenDelay;
-                            s.AttackCooldown = w.Cooldown;
+                            s.AttackCooldown = Balance.AttackCooldown(w, ctx.Haste);
                             s.ShotSeq++;
                             Emit(events, SimEventType.OrbBolt, aim, s);
                         }

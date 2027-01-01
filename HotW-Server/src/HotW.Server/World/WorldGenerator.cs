@@ -40,8 +40,12 @@ public static partial class WorldGenerator
     ///    edge, and its trails run on out through them.
     /// 14: ruins are rare (three on a 512 map); lakes and rock outcrops die away towards The Wicked's
     ///    neighbourhood instead of being cut off straight by its square; lake shores meander (no straight sides).
+    /// 15: house floors follow exterior footprints. The outdoor generator and room reservations are unchanged.
     /// </summary>
-    public const int Version = 14;
+    public const int Version = 15;
+
+    public static bool SameOutdoors(int oldSignature, int current) =>
+        current / 100 == 15 && oldSignature == current - 100;
 
     /// <summary>Identifies the world a save was made in: the generator version and its options.</summary>
     public static int Signature(bool baseWalls, bool otherBiomes) => Version * 100 + (otherBiomes ? 10 : 0) + (baseWalls ? 1 : 0);
@@ -606,6 +610,14 @@ public static partial class WorldGenerator
         b.InH = wh;
         g.RoomX += ww + 3;
         g.RoomRowHeight = Math.Max(g.RoomRowHeight, wh);
+        // Keep the former 10 by 8 reservation so other rooms retain their addresses in v14 saves.
+        if (b.Kind == BuildingKind.House)
+        {
+            b.InW = b.W + 2;
+            b.InH = b.H + 2;
+            if (b.InW > ww || b.InH > wh) throw new InvalidOperationException("House exceeds room reservation.");
+            return HouseRoom(g, b, side);
+        }
         Room room = new(b.InX, b.InZ, rw, rh, side);
 
         byte floor = b.Kind == BuildingKind.Keep ? GroundType.Stone : GroundType.WoodFloor;
@@ -622,6 +634,33 @@ public static partial class WorldGenerator
         g.Map.SetBlock(b.ExitX, b.ExitZ, BlockType.InteriorExit, data);
         (b.SpawnX, b.SpawnZ) = room.Tile(rw / 2, 1);
         return room;
+    }
+
+    static Room HouseRoom(Gen g, BuildingInfo b, int side)
+    {
+        for (int z = b.InZ; z < b.InZ + b.InH; z++)
+            for (int x = b.InX; x < b.InX + b.InW; x++)
+            {
+                if (!HousePlan.Floor(b, x, z))
+                {
+                    bool rim = false;
+                    for (int j = -1; j <= 1; j++)
+                        for (int i = -1; i <= 1; i++) rim |= HousePlan.Floor(b, x + i, z + j);
+                    if (rim) g.Map.Set(x, z, GroundType.WoodFloor, BlockType.InteriorWall, b.Faction);
+                    continue;
+                }
+                HousePlan.Local(b, x, z, out int u, out int v);
+                string prop = HousePlan.Furniture(b, u, v);
+                byte block = prop == null ? BlockType.None :
+                    prop is "fridge" or "case" or "tv" ? BlockType.Crate : BlockType.Table;
+                g.Map.Set(x, z, GroundType.WoodFloor, block, b.Faction);
+            }
+        b.SpawnX = b.InX + 1 + b.DoorX - b.X;
+        b.SpawnZ = b.InZ + 1 + b.DoorZ - b.Z;
+        b.ExitX = b.SpawnX + b.OutX - b.DoorX;
+        b.ExitZ = b.SpawnZ + b.OutZ - b.DoorZ;
+        g.Map.SetBlock(b.ExitX, b.ExitZ, BlockType.InteriorExit, b.Faction);
+        return new Room(b.InX, b.InZ, HousePlan.Width(b) + 2, HousePlan.Depth(b) + 2, side);
     }
 
     static void Furnish(Gen g, BuildingInfo b, Room r)
@@ -711,8 +750,6 @@ public static partial class WorldGenerator
                 break;
             }
             case BuildingKind.House:
-                Put(2, back, BlockType.Table);
-                Put(w - 3, back, BlockType.Crate);
                 if (b.Faction == FactionId.None)
                     Spawn(EntityTypes.LootBag, FactionId.None, vu, h / 2 + 0.5f, 0f, SpawnCategory.Cache);
                 break;
@@ -806,7 +843,7 @@ public static partial class WorldGenerator
             for (int tz = z - 2; tz <= z + h + 1; tz++)
                 for (int tx = x - 2; tx <= x + w + 1; tx++)
                     g.Map.SetBlock(tx, tz, BlockType.None, 0);
-            AddBuilding(g, FactionId.None, BuildingKind.House, x, z, w, h, g.Rng.Next(4), "Abandoned House");
+            AddBuilding(g, FactionId.None, BuildingKind.House, x, z, w, h, g.Rng.Next(4), "Hillbilly Hut");
             Reserve(g, x - 2, z - 2, w + 4, h + 4, false);
             made++;
         }

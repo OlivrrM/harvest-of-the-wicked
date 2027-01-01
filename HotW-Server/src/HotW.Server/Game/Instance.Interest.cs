@@ -65,12 +65,33 @@ public sealed partial class Instance
         StreamChunks(p);
 
         _visible.Clear();
-        QueryNear(p.X, p.Z, ViewRadius, _query);
+        ServerEntity eye = (ServerEntity)p.Game?.Cube ?? p;
+        QueryNear(eye.X, eye.Z, ViewRadius, _query);
         foreach (ServerEntity e in _query)
         {
-            if (e.Removed || e.Space != p.Space) continue;
+            if (e.Removed || e.Space != eye.Space) continue;
+            if (e != p && e is PlayerEntity hidden && hidden.VanishUntil > Time) continue;
             _visible.Add(e.Id);
-            if (p.Known.Add(e.Id)) p.Session.Send(SpawnMessage(e));
+            if (p.Known.Add(e.Id))
+            {
+                p.Session.Send(SpawnMessage(e));
+                if (e == p && p.VanishUntil > Time)
+                    p.Session.Send(new EntityActionMsg { Id=e.Id, Action=EntityActionType.Vanished, Param=(float)(p.VanishUntil-Time) });
+                if (e is NpcEntity npc)
+                {
+                    if (npc.FearUntil > Time) p.Session.Send(new EntityActionMsg { Id=e.Id, Action=EntityActionType.Feared, Param=(float)(npc.FearUntil-Time) });
+                    if (npc.BlindUntil > Time) p.Session.Send(new EntityActionMsg { Id=e.Id, Action=EntityActionType.Blinded, Param=(float)(npc.BlindUntil-Time) });
+                }
+                if (e is NpcEntity { Windup: not null } mob) p.Session.Send(mob.Windup);
+                if (e != p && e.Sim.ReloadLeft > 0)
+                    p.Session.Send(new EntityActionMsg { Id = e.Id, Action = EntityActionType.Reload, Param = e.Sim.ReloadLeft });
+            }
+            if (e is NpcEntity alert && alert.PendingAlert == p.Id && alert.TargetId == p.Id && alert.Alive)
+            {
+                alert.PendingAlert = 0;
+                alert.NextAlert = Time + 5;
+                p.Session.Send(new EntityActionMsg { Id = alert.Id, Action = EntityActionType.Detected });
+            }
         }
         _gone.Clear();
         foreach (int id in p.Known) if (!_visible.Contains(id)) _gone.Add(id);
@@ -94,6 +115,7 @@ public sealed partial class Instance
                     Z = e.Z,
                     Facing = MathUtil.QuantizeAngle(e.Sim.Facing),
                     Anim = e.Anim,
+                    Body = (e as NpcEntity)?.Body,
                     Hp = e.HpByte
                 });
             }
@@ -119,14 +141,17 @@ public sealed partial class Instance
         Flags = e.SpawnFlags,
         Anim = e.Anim,
         Level = e.Level,
+        Radius = e.Radius,
+        SpriteScale = e.Def?.SpriteScale ?? 1f,
         Armour = e is PlayerEntity pa ? pa.LookArmour : (ushort)0,
-        Hat = e is PlayerEntity ph ? ph.LookHat : (ushort)0
+        WeaponId = e is PlayerEntity pw ? pw.LookWeapon : (ushort)0
     };
 
     /// <summary>Sends tile chunks around the player, nearest first, a few per tick.</summary>
     void StreamChunks(PlayerEntity p)
     {
-        int pcx = (int)MathF.Floor(p.X) / TileMap.ChunkSize, pcz = (int)MathF.Floor(p.Z) / TileMap.ChunkSize;
+        ServerEntity eye = (ServerEntity)p.Game?.Cube ?? p;
+        int pcx = (int)MathF.Floor(eye.X) / TileMap.ChunkSize, pcz = (int)MathF.Floor(eye.Z) / TileMap.ChunkSize;
         int sent = 0;
         for (int r = 0; r <= ChunkRadius; r++)
         {
@@ -150,10 +175,12 @@ public sealed partial class Instance
     {
         _playerState.LastInputSeq = p.LastInputSeq;
         _playerState.TeleportSeq = p.TeleportSeq;
+        _playerState.Biome = (byte)Layout.BiomeAt((int)p.X, (int)p.Z);
         _playerState.State = p.Sim;
         _playerState.Hp = p.Hp;
         _playerState.MaxHp = p.MaxHp;
         _playerState.SlowTimer = p.SlowTimer;
+        _playerState.LastAbility = p.LastAbility;
         _playerState.AbilityCooldown = (float)Math.Max(0, p.AbilityReadyAt - Time);
         _playerState.Time = Time;
         p.Session.Send(_playerState);
@@ -168,6 +195,8 @@ public sealed partial class Instance
             Level = p.Level,
             Xp = p.Character.Xp,
             XpNext = Balance.XpToNext(p.Level),
+            Forestry = p.Character.Forestry,
+            ForestryXp = p.Character.ForestryXp,
             CivState = p.CivState,
             CivTimer = p.CivTimer,
             MoveSpeed = PlayerMoveSpeed(p),
@@ -189,9 +218,16 @@ public sealed partial class Instance
 
     public void SendInventory(PlayerEntity p)
     {
+        // Old stacks could hold $999. Never spill the balance on the ground on login.
+        if (p.Alive && p.PendingDollars > 0)
+        {
+            ItemStack cash = ItemStack.Of(Items.Dollars, p.PendingDollars);
+            p.PendingDollars -= cash.Count - Insert(p, cash).Count;
+        }
         p.InventoryDirty = false;
-        InventoryMsg m = new();
+        InventoryMsg m = new() { ConsoleCartridge = p.Character.ConsoleCartridge, JawCollection = p.Character.JawCollection };
         for (int i = 0; i < p.Inv.Length; i++) m.Slots[i] = p.Inv[i];
         p.Session.Send(m);
+        p.Dialog?.InventoryChanged?.Invoke();
     }
 }

@@ -31,6 +31,7 @@ Shader "HotW/World"
             }
             sampler2D _HotWDetailTex;
             float _HotWDetailStrength;
+            #include "NightMist.cginc"
             float4 _HotWFog;        // x: where it starts (tiles), y: 1 / (end - start), z: strength, w: height lift
             float4 _HotWFogCentre;  // xy: the player's position
 
@@ -73,6 +74,7 @@ Shader "HotW/World"
                 float fog = saturate((fd - _HotWFog.x) * _HotWFog.y);
                 fog = fog * fog * (3.0 - 2.0 * fog) * _HotWFog.z;
                 col *= 1.0 - fog * (1.0 - 0.5 * emissive);
+                col = NightMist(col,i.wp,_HotWFogCentre.xy,light.a*(1.0-.85*emissive),light.rgb);
                 return fixed4(col, 1.0);
             }
             ENDCG

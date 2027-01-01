@@ -12,6 +12,32 @@ public sealed partial class Instance
     public void Interact(PlayerEntity p, int targetId)
     {
         if (!p.Alive) return;
+        if (targetId==HousePlan.AtmTarget)
+        {
+            if(AtMachine(p)) MachineMenu(p);
+            return;
+        }
+        if (targetId == HousePlan.CanTarget)
+        {
+            var house = HousePlan.HoardHouse(Layout.Buildings);
+            if (!HousePlan.CanInReach(house,p.Space,p.X,p.Z)) return;
+            foreach (var e in Entities.Values)
+            {
+                if (e is not NpcEntity keeper || keeper.TypeId!=EntityTypes.Hoarder ||
+                    keeper.Space!=p.Space || keeper.Removed || !keeper.Alive) continue;
+                ShowDialog(p,keeper,keeper.Def.Name,
+                    "DON'T TOUCH IT!\n\nI couldn't bear to see anyone lay their greedy hands on my precious, highly collectable can of yellowfin tuna.\n\nIt was only on sale for three weeks before they pulled it off the shelves for containing alarmingly high levels of mercury.",
+                    new() { ("Leave it alone", () => CloseDialog(p)) });
+                p.Dialog.AtCan = true;
+                break;
+            }
+            return;
+        }
+        if (targetId == Arcade.Target)
+        {
+            if (AtConsole(p)) ConsoleMenu(p);
+            return;
+        }
         if (targetId == BenchTarget)
         {
             if (FindSawBench(p, out int bx, out int bz)) BenchDialog(p, bx, bz);
@@ -49,10 +75,26 @@ public sealed partial class Instance
         else if (t is NpcEntity npc) OpenNpc(p, npc);
     }
 
-    void ShowDialog(PlayerEntity p, ServerEntity source, string title, string text, List<(string Label, Action Handler)> options)
+    int _lootRevision;
+
+    void ShowDialog(PlayerEntity p, ServerEntity source, string title, string text, List<(string Label, Action Handler)> options, params ItemStack[] offers)
     {
         DialogState d = new() { EntityId = source.Id };
         DialogMsg m = new() { NpcId = source.Id, Title = title, Text = text };
+        if (source is NpcEntity speaker)
+        {
+            m.Speaker = speaker.TypeId;
+            m.Offers = offers;
+            d.Revision = m.Revision = ++_lootRevision;
+        }
+        if (source is LootBagEntity bag)
+        {
+            // A previous row click must never take a different item after another looter changes the list.
+            d.Revision = m.Revision = ++_lootRevision;
+            m.Loot = bag.TypeId == EntityTypes.Timber ? LootSource.Timber : bag.TypeId == EntityTypes.Corpse ? LootSource.Remains :
+                bag.Spawn != null || bag.Reward ? LootSource.Reward : LootSource.Dropped;
+            m.Contents = bag.Items.GetRange(0, options.Count - 2);
+        }
         foreach ((string label, Action handler) in options)
         {
             d.Handlers.Add(handler);
@@ -65,17 +107,29 @@ public sealed partial class Instance
     public void CloseDialog(PlayerEntity p)
     {
         if (p.Dialog == null) return;
+        EndArcade(p);
         int id = p.Dialog.EntityId;
         p.Dialog = null;
         p.Session.Send(new DialogMsg { NpcId = id, Title = "", Text = "" });
     }
 
-    public void DialogChoice(PlayerEntity p, int npcId, int option)
+    public void DialogChoice(PlayerEntity p, int npcId, int option, int revision, byte target=0)
     {
         if (p.Dialog == null || p.Dialog.EntityId != npcId || !p.Alive) return;
         if (!DialogSourceValid(p))
         {
             CloseDialog(p);
+            return;
+        }
+        if (p.Dialog.Revision != revision) return;
+        if (option==255 && Entities.TryGetValue(npcId,out var speaker) && speaker is NpcEntity)
+        {
+            CloseDialog(p);
+            return;
+        }
+        if (target!=0)
+        {
+            p.Dialog.Target?.Invoke(option,target-1);
             return;
         }
         if (option < 0 || option >= p.Dialog.Handlers.Count) return;
@@ -95,6 +149,11 @@ public sealed partial class Instance
 
     void OpenBag(PlayerEntity p, LootBagEntity bag)
     {
+        if (bag.ReservedFor != null && bag.ReservedFor != p.Session.Name)
+        {
+            p.Session.Notice("The bag belongs to another player.");
+            return;
+        }
         if (bag.ForbiddenFaction != 0 && bag.ForbiddenFaction == p.Faction)
         {
             p.Session.Notice("These spoils were taken from your own people. You cannot claim them.", NoticeKind.Warning);
@@ -106,25 +165,16 @@ public sealed partial class Instance
             return;
         }
         List<(string, Action)> options = new();
-        for (int i = 0; i < bag.Items.Count && i < 8; i++)
+        // Leave room for both actions in the byte-sized option count, even for custom drops.
+        int rows = Math.Min(bag.Items.Count, byte.MaxValue - 2);
+        for (int i = 0; i < rows; i++)
         {
             int index = i;
-            ItemStack s = bag.Items[i];
-            options.Add(($"Take {Label(s)}", () => TakeFromBag(p, bag, index)));
+            options.Add((bag.Items[i].Def?.Name ?? "Item", () => TakeFromBag(p, bag, index)));
         }
-        options.Add(("Take everything", () => TakeAllFromBag(p, bag)));
+        options.Add(("Take all", () => TakeAllFromBag(p, bag)));
         options.Add(("Close", () => CloseDialog(p)));
-        StringBuilder sb = new();
-        foreach (ItemStack s in bag.Items) sb.Append("- ").Append(Label(s)).Append('\n');
-        ShowDialog(p, bag, "Loot", sb.ToString().TrimEnd(), options);
-    }
-
-    static string Label(ItemStack s)
-    {
-        ItemDef d = s.Def;
-        if (d == null) return "?";
-        if (d.IsWeapon) return $"{d.Name} (T{d.Tier} {Items.WeaponTypeName(d.Weapon)})";
-        return s.Count > 1 ? $"{s.Count} {d.Name}" : d.Name;
+        ShowDialog(p, bag, bag.Spawn != null || bag.Reward ? "Reward" : bag.Name, "", options);
     }
 
     void TakeFromBag(PlayerEntity p, LootBagEntity bag, int index)
@@ -132,13 +182,13 @@ public sealed partial class Instance
         if (bag.Removed || index >= bag.Items.Count) return;
         ItemStack s = bag.Items[index];
         ItemStack rest = Insert(p, s);
-        if (rest.Count == s.Count && !rest.IsEmpty)
+        if (!rest.IsEmpty)
         {
-            p.Session.Notice("Your bags are full.", NoticeKind.Warning);
+            p.Session.Notice("Inventory full. Make room in your bags.", NoticeKind.Warning);
         }
         if (rest.IsEmpty) bag.Items.RemoveAt(index);
         else bag.Items[index] = rest;
-        AfterBagChange(p, bag);
+        AfterBagChange(bag);
     }
 
     void TakeAllFromBag(PlayerEntity p, LootBagEntity bag)
@@ -155,25 +205,21 @@ public sealed partial class Instance
                 full = true;
             }
         }
-        if (full) p.Session.Notice("Your bags are full.", NoticeKind.Warning);
-        AfterBagChange(p, bag);
+        if (full) p.Session.Notice("Inventory full. Make room in your bags.", NoticeKind.Warning);
+        AfterBagChange(bag);
     }
 
-    void AfterBagChange(PlayerEntity p, LootBagEntity bag)
+    void AfterBagChange(LootBagEntity bag)
     {
+        BagChanged(bag);
         if (bag.Items.Count == 0)
         {
-            CloseDialog(p);
             if (bag.Spawn != null)
             {
                 bag.Spawn.EntityId = 0;
                 bag.Spawn.RespawnAt = Time + RespawnDelay(bag.Spawn);
             }
             RemoveEntity(bag, DespawnReason.Removed);
-        }
-        else
-        {
-            OpenBag(p, bag);
         }
     }
 
@@ -202,6 +248,11 @@ public sealed partial class Instance
         }
         switch (def.Role)
         {
+            case NpcRole.Broker: PawnWelcome(p,n); break;
+            case NpcRole.Stoker:
+                ShowDialog(p,n,n.Def.Name,"We call it the Cinder Maw. Every light on the block eats out of that mouth. Stand by the fire and drop a stack from your bag. You get experience, we get power. No fishing it back out.",new(){("Leave",()=>CloseDialog(p))}); break;
+            case NpcRole.Banker: BankGreeting(p,n); break;
+            case NpcRole.Collector: JawDialog(p,n); break;
             case NpcRole.Sawyer: SawyerDialog(p, n, title); break;
             case NpcRole.Carpenter: CarpenterDialog(p, n, title); break;
             case NpcRole.Quartermaster: QuartermasterDialog(p, n, title); break;
@@ -213,12 +264,17 @@ public sealed partial class Instance
     bool DialogSourceValid(PlayerEntity p)
     {
         int id = p.Dialog.EntityId;
+        if (id==HousePlan.AtmTarget) return AtMachine(p);
+        if (id == Arcade.Target) return AtConsole(p);
+        if (p.Dialog.AtCan)
+            return HousePlan.CanInReach(HousePlan.HoardHouse(Layout.Buildings),p.Space,p.X,p.Z) &&
+                Entities.TryGetValue(id,out var keeper) && keeper.Alive && !keeper.Removed && keeper.Space==p.Space;
         if (id < 0)
         {
             // A tile (an outdoor saw bench): id is -(tile index + 1).
             int index = -id - 1;
             int x = index % Map.Width, z = index / Map.Width;
-            return p.Space == 0 && Map.BlockAt(x, z) == BlockType.SawBench && Dist(p.X, p.Z, x + 0.5f, z + 0.5f) <= DialogRange;
+            return UsableBench(p,x,z) && Dist(p.X, p.Z, x + .5f, z + .5f) <= DialogRange;
         }
         return Entities.TryGetValue(id, out ServerEntity e) && e.Space == p.Space && Dist(p, e) <= DialogRange && e.Alive;
     }
@@ -228,20 +284,28 @@ public sealed partial class Instance
     /// <summary>InteractMsg target meaning "the saw bench next to me" (benches are tiles, not entities).</summary>
     public const int BenchTarget = -1;
 
-    /// <summary>The nearest saw bench on a standing building's deck within reach, outdoors.</summary>
+    bool UsableBench(PlayerEntity p,int x,int z)
+    {
+        if (p.Space >= 0)
+        {
+            BuildingInfo mill = HousePlan.Workshop(Layout.Buildings);
+            return mill != null && p.Space == mill.Id && Map.BlockAt(x,z) == BlockType.Table && HousePlan.Mill(mill,x,z);
+        }
+        return Map.BlockAt(x,z) == BlockType.SawBench &&
+            Layout.TileToBuilding.TryGetValue(Map.Index(x,z),out BuildingInfo b) &&
+            !b.Destroyed && BuildingKind.HasOpenDeck(b.Kind,b.Faction);
+    }
+
     bool FindSawBench(PlayerEntity p, out int bx, out int bz)
     {
         bx = bz = 0;
-        if (p.Space != 0) return false;
         float best = Balance.InteractRange + 0.5f;
         bool found = false;
         int px = (int)MathF.Floor(p.X), pz = (int)MathF.Floor(p.Z);
         for (int z = pz - 3; z <= pz + 3; z++)
             for (int x = px - 3; x <= px + 3; x++)
             {
-                if (Map.BlockAt(x, z) != BlockType.SawBench) continue;
-                if (!Layout.TileToBuilding.TryGetValue(Map.Index(x, z), out BuildingInfo b)) continue;
-                if (b.Destroyed || !BuildingKind.HasOpenDeck(b.Kind, b.Faction)) continue;
+                if (!UsableBench(p,x,z)) continue;
                 float d = Dist(p.X, p.Z, x + 0.5f, z + 0.5f);
                 if (d >= best) continue;
                 best = d;
@@ -255,73 +319,142 @@ public sealed partial class Instance
     void BenchDialog(PlayerEntity p, int x, int z)
     {
         int logs = CountItem(p, Items.Log);
-        string text = $"A circular saw on a heavy bench, its blade dark with sap. {LumberPerSaw} logs make 1 lumber.\n\nYou carry {logs} log{(logs == 1 ? "" : "s")}.";
-        int id = -(Map.Index(x, z) + 1);
+        string text = $"Two pieces of wood make one plank.\nWood carried   {logs}     /     Planks possible   {logs/LumberPerSaw}";
+        int id = -(Map.Index(x,z)+1);
         DialogState d = new() { EntityId = id };
-        DialogMsg m = new() { NpcId = id, Title = "Saw Bench", Text = text };
-        d.Handlers.Add(() =>
+        DialogMsg m = new() { NpcId = id, Title = "Sawmill", Text = text };
+        void Cut(bool all)
         {
-            SawLogs(p);
-            BenchDialog(p, x, z);
-        });
-        m.Options.Add("Saw all my logs");
+            if (SawLogs(p,all))
+                SendNear(new EntityActionMsg { Id=p.Id, Action=EntityActionType.Mill, FromX=x+.5f, FromZ=z+.5f, Started=Time },
+                    p.Space,p.X,p.Z,ViewRadius);
+            BenchDialog(p,x,z);
+        }
+        if (logs >= LumberPerSaw)
+        {
+            d.Handlers.Add(() => Cut(false));
+            m.Options.Add("Cut one plank");
+            if (logs >= LumberPerSaw*2)
+            {
+                d.Handlers.Add(() => Cut(true));
+                m.Options.Add($"Cut all ({logs/LumberPerSaw} planks)");
+            }
+        }
         d.Handlers.Add(() => CloseDialog(p));
         m.Options.Add("Leave");
         p.Dialog = d;
         p.Session.Send(m);
     }
 
-    /// <summary>Turns a player's logs into lumber (the sawyer and the outdoor saw bench share this).</summary>
-    void SawLogs(PlayerEntity p)
+    bool SawLogs(PlayerEntity p,bool all=true)
     {
-        int have = CountItem(p, Items.Log);
-        int lumber = have / LumberPerSaw;
-        if (lumber == 0)
+        int count = CountItem(p,Items.Log)/LumberPerSaw;
+        if (count == 0)
         {
-            p.Session.Notice($"You need at least {LumberPerSaw} logs.", NoticeKind.Warning);
-            return;
+            p.Session.Notice("You need two pieces of wood.",NoticeKind.Warning);
+            return false;
         }
-        TakeItem(p, Items.Log, lumber * LumberPerSaw);
-        AddStack(p, ItemStack.Of(Items.Lumber, lumber));
-        p.Session.Notice($"+{lumber} Lumber");
+        if (!all) count = 1;
+        // Account for slots the cut will free before spending any wood.
+        int capacity = 0, cost = count*LumberPerSaw, limit = Items.Get(Items.Lumber).MaxStack;
+        for (int i=InventoryLayout.FirstItem;i<InventoryLayout.Total;i++)
+        {
+            ItemStack stack = p.Inv[i];
+            bool frees = stack.Id == Items.Log && cost >= stack.Count;
+            if (stack.Id == Items.Log) cost = Math.Max(0,cost-stack.Count);
+            if (!InventoryLayout.ItemSlotOpen(p.Inv,i)) continue;
+            if (frees || stack.IsEmpty) capacity += limit;
+            else if (stack.Id == Items.Lumber) capacity += limit-stack.Count;
+        }
+        if (capacity < count)
+        {
+            p.Session.Notice("Make room for planks first.",NoticeKind.Warning);
+            return false;
+        }
+        if (!TakeItem(p,Items.Log,count*LumberPerSaw)) return false;
+        AddStack(p,ItemStack.Of(Items.Lumber,count));
+        p.Session.Notice(count == 1 ? "+1 Plank" : $"+{count} Planks");
+        return true;
+    }
+
+    // Insert can merge stacks before discovering a full bag. Roll the entire
+    // exchange back on failure, including payment and any partly added reward.
+    bool Exchange(PlayerEntity p, ushort payment, int price, ushort reward, int amount)
+    {
+        ItemStack[] saved = (ItemStack[])p.Inv.Clone();
+        if (!TakeItem(p,payment,price)) return false;
+        if (Insert(p,ItemStack.Of(reward,amount)).IsEmpty) return true;
+        saved.CopyTo(p.Inv,0);
+        p.Session.Notice("Make room in your bags first.", NoticeKind.Warning);
+        return false;
     }
 
     void SawyerDialog(PlayerEntity p, NpcEntity n, string title)
     {
-        int logs = CountItem(p, Items.Log);
-        string text = $"\"Bring me logs from the wild and I'll saw them into lumber. {LumberPerSaw} logs make 1 lumber.\"\n\nYou carry {logs} log{(logs == 1 ? "" : "s")}.";
-        ShowDialog(p, n, title, text, new List<(string, Action)>
-        {
-            ("Saw all my logs", () =>
+        ShowDialog(p,n,title,p.Character.BoughtAxe
+            ? "See that sawmill inside? Feed it two pieces of wood and you get a plank. Keep your fingers out of its way."
+            : "We need more foresters in our block. I’m letting these lumber axes go cheap. Three dollars. Figured I’d get some of the youngsters into it.",
+            new List<(string, Action)> { ($"Buy {Items.Get(Items.LumberjackAxe).Name}", () =>
             {
-                SawLogs(p);
-                SawyerDialog(p, n, title);
-            }),
-            ("Lend me an axe", () =>
-            {
-                bool hasAxe = CountItem(p, Items.LumberjackAxe) > 0 || p.WeaponStack.Id == Items.LumberjackAxe;
-                if (hasAxe) p.Session.Notice("\"You already have one. Go and use it.\"");
-                else
+                if (CountItem(p,Items.Dollars)<3) p.Session.Notice("You need $3.", NoticeKind.Warning);
+                else if (Exchange(p,Items.Dollars,3,Items.LumberjackAxe,1))
                 {
-                    AddStack(p, new ItemStack(Items.LumberjackAxe, 1, 0));
-                    p.Session.Notice("Received a Lumberjack Axe. Equip it to fell trees.", NoticeKind.Achievement);
+                    p.Character.BoughtAxe=true;
+                    p.Session.Notice("Bought a Lumber Axe for $3.",NoticeKind.Achievement);
                 }
-                SawyerDialog(p, n, title);
-            }),
-            ("Leave", () => CloseDialog(p))
-        });
+                SawyerDialog(p,n,title);
+            }) }, ItemStack.Of(Items.LumberjackAxe,1));
+    }
+
+    void JawDialog(PlayerEntity p, NpcEntity n)
+    {
+        int count = CountItem(p, Items.Jawbone);
+        string text;
+        var options = new List<(string,Action)>();
+        if (p.Character.JawCollection == 0)
+        {
+            text = "I collect jaws. See those two on the shelf? Every tooth in place.\n\n" +
+                "The strays round here have a lovely bite. See?\n" +
+                "<i>She rolls up her sleeve. Fresh blood trickles from a neat row of holes.</i>\n\n" +
+                "I know it's naughty, but bring me five intact dog jawbones. What a treat to have the whole pack smiling at me.";
+            options.Add(("Accept Jaw Collection", () =>
+            {
+                if (p.Character.JawCollection != 0) return;
+                p.Character.JawCollection=1; p.InventoryDirty=true;
+                JawDialog(p,n);
+            }));
+        }
+        else if (p.Character.JawCollection == 1)
+        {
+            text = count>=5 ? "All five? Oh, lay them here, teeth up. I've been saving the top shelf. They'll have a lovely view of the door." :
+                "Five whole lower jaws from the stray dogs. No gaps, mind you. A missing tooth spoils the smile.";
+            if (count>=5) options.Add(("Hand over five jaws", () =>
+            {
+                if (p.Character.JawCollection!=1) return;
+                if (Exchange(p,Items.Jawbone,5,Items.Dollars,5))
+                {
+                    p.Character.JawCollection=2;
+                    AddXp(p, 30);
+                    p.InventoryDirty=true;
+                    p.Session.Notice("Jaw Collection complete   +$5",NoticeKind.Achievement);
+                }
+                JawDialog(p,n);
+            }));
+        }
+        else text = "There. That one on the end. Fits the holes in my arm exactly. Here, five dollars as promised.";
+        ShowDialog(p,n,"Jaw Collection",text,options,ItemStack.Of(Items.Jawbone,5),ItemStack.Of(Items.Dollars,5));
     }
 
     void CarpenterDialog(PlayerEntity p, NpcEntity n, string title)
     {
         int lumber = CountItem(p, Items.Lumber);
-        string text = $"\"Lumber makes walls, but I can make you something better.\"\n\nYou carry {lumber} lumber.";
+        string text = $"\"Planks make walls, but I can make you something better.\"\n\nYou carry {lumber} planks.";
         ShowDialog(p, n, title, text, new List<(string, Action)>
         {
-            ("Build a Door (4 Lumber)", () => { Craft(p, Items.Lumber, 4, Items.Door, 1); CarpenterDialog(p, n, title); }),
-            ("Make 2 Torches (1 Lumber)", () => { Craft(p, Items.Lumber, 1, Items.Torch, 2); CarpenterDialog(p, n, title); }),
+            ("Build a Door (4 Planks)", () => { Craft(p, Items.Lumber, 4, Items.Door, 1); CarpenterDialog(p, n, title); }),
+            ("Make 2 Torches (1 Plank)", () => { Craft(p, Items.Lumber, 1, Items.Torch, 2); CarpenterDialog(p, n, title); }),
             ("Leave", () => CloseDialog(p))
-        });
+        },ItemStack.Of(Items.Door,1),ItemStack.Of(Items.Torch,2));
     }
 
     void Craft(PlayerEntity p, ushort input, int inputCount, ushort output, int outputCount)
@@ -355,13 +488,16 @@ public sealed partial class Instance
             (ration, () => { AmmoRation(p); QuartermasterDialog(p, n, title); })
         };
         int f = Math.Clamp(n.Faction, 0, QuartermasterStock.Length - 1);
+        List<ItemStack> icons = new() { new ItemStack() };
         foreach ((ushort item, int cost) in QuartermasterStock[f])
         {
             ItemDef d = Items.Get(item);
+            if (d.StarterOnly) continue;
+            icons.Add(ItemStack.Of(item,1));
             options.Add(($"Requisition {d.Name} (T{d.Tier}) for {cost} Lumber", () =>
             {
                 if (!TakeItem(p, Items.Lumber, cost))
-                    p.Session.Notice($"You need {cost} lumber.", NoticeKind.Warning);
+                    p.Session.Notice($"You need {cost} planks.", NoticeKind.Warning);
                 else
                 {
                     AddStack(p, Loot.MakeWeapon(d, _rng));
@@ -371,7 +507,7 @@ public sealed partial class Instance
             }));
         }
         options.Add(("Leave", () => CloseDialog(p)));
-        ShowDialog(p, n, title, $"\"Arms for those we trust. Pay in lumber; it keeps our walls standing.\"\n\nYou carry {lumber} lumber.", options);
+        ShowDialog(p, n, title, $"\"Arms for those we trust. Pay in lumber; it keeps our walls standing.\"\n\nYou carry {lumber} planks.", options, icons.ToArray());
     }
 
     void AmmoRation(PlayerEntity p)
@@ -408,8 +544,8 @@ public sealed partial class Instance
             int rep = Rep.Get(n.Faction, p.Faction);
             text = $"\"Our people remember who helps us.\"\n\n{Factions.NameOf(n.Faction)} regard {Factions.NameOf(p.Faction)} as " +
                    $"{ReputationTable.LevelName(ReputationTable.LevelOf(rep))} ({rep}).";
-            options.Add(("Offer 10 Logs (+20 reputation)", () => { Donate(p, n, Items.Log, 10, 20); ElderDialog(p, n, title); }));
-            options.Add(("Offer 5 Lumber (+35 reputation)", () => { Donate(p, n, Items.Lumber, 5, 35); ElderDialog(p, n, title); }));
+            options.Add(("Offer 10 Wood (+20 reputation)", () => { Donate(p, n, Items.Log, 10, 20); ElderDialog(p, n, title); }));
+            options.Add(("Offer 5 Planks (+35 reputation)", () => { Donate(p, n, Items.Lumber, 5, 35); ElderDialog(p, n, title); }));
             options.Add(("Offer 50 Light Ammo (+15 reputation)", () => { Donate(p, n, Items.LightAmmo, 50, 15); ElderDialog(p, n, title); }));
         }
         options.Add(("Ask about the realm", () => ShowDialog(p, n, title, RealmText(p), new List<(string, Action)>
@@ -456,11 +592,11 @@ public sealed partial class Instance
     static string GuideText() =>
         "You play five characters, one per faction, in a fixed order. When one dies it is locked away and the next " +
         "faction's character must be played. When the rotation comes back round, your old character returns greatly set back.\n\n" +
-        "Whatever you wear is always in use: a weapon, armour, a hat that favours one kind of weapon, and a chain. You start with one " +
+        "Equip a weapon, armour, an ability and a chain. Press Shift to use your ability. Chains raise stats and gain a passive at tier 3. You start with one " +
         "bag; more bags and pouch belts drop from enemies and give you more room.\n\n" +
         "Civilians are ignored by faction guards unless their people are hated. Hurt anyone of the five factions and you stop being " +
         "a civilian until five minutes pass without it.\n\n" +
-        "Ask the sawyer for a lumberjack axe, chop trees, have logs sawn into lumber at the Sawmill, and build shelters in the wild. " +
+        "Buy a Lumber Axe for $3 from the sawyer, chop trees, saw wood into planks at the Sawmill, and build shelters in the wild. " +
         "Pests swarm at night, and worse things walk under a full moon.\n\n" +
         "Destroy every building of a faction and wipe out its people to remove it from the realm: with its buildings in ruins it " +
         "cannot raise new people. Buildings are rebuilt after a while, so bring them down together. The last faction standing conquers the realm, " +

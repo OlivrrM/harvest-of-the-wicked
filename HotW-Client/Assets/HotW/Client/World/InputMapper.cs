@@ -18,11 +18,11 @@ namespace HotW.Client
         public bool Cancel;
         public bool UsingController;
         /// <summary>Pistol whip (held).</summary>
-        public bool Whip;
-        /// <summary>Use the chain's ability at the aim point (pressed this frame).</summary>
+        public bool Whip, Reload;
+        /// <summary>Use the equipped ability at the aim point (pressed this frame).</summary>
         public bool Ability;
         /// <summary>Turn the camera back to its starting angle (pressed this frame).</summary>
-        public bool ResetCamera;
+        public bool ResetCamera, ToggleLookAhead;
         /// <summary>Show or hide every bag and belt slot (pressed this frame).</summary>
         public bool ToggleBags;
     }
@@ -30,9 +30,9 @@ namespace HotW.Client
     /// <summary>
     /// Keyboard + mouse and controller input. Movement is relative to the camera's rotation so W always walks
     /// "up the screen". Controller axes are registered in the Input Manager by HotW > Setup Project.
-    ///   Keyboard: WASD move, Q/E rotate camera, X reset camera, LMB/RMB attack, V pistol whip, Space chain ability,
+    ///   Keyboard: WASD move, Q/E rotate camera, X reset camera, LMB/RMB attack, V pistol whip, Shift ability,
     ///             F interact, B all bags, 1-9 use slot, wheel zoom.
-    ///   Controller: left stick move, right stick aim, RT/LT attack, X pistol whip, Y chain ability, LB/RB rotate
+    ///   Controller: left stick move, right stick aim, RT/LT attack, X pistol whip, Y ability, LB/RB rotate
     ///             camera, right stick click reset camera, A interact, B cancel, Back all bags.
     /// </summary>
     public sealed class InputMapper
@@ -44,6 +44,14 @@ namespace HotW.Client
         /// <summary>Set by the UI while a text field has focus or the pointer is over a window.</summary>
         public bool KeyboardCaptured;
         public bool PointerOverUi;
+        // Closing a window never hands its held mouse gesture to combat.
+        bool _uiLeft, _uiRight;
+        public void CapturePointer()
+        {
+            _uiLeft |= Input.GetMouseButton(0);
+            _uiRight |= Input.GetMouseButton(1);
+        }
+
         /// <summary>The mouse is over the chat: the wheel scrolls the chat instead of zooming.</summary>
         public bool PointerOverChat;
         /// <summary>Set while placing blocks: the left mouse button places instead of attacking.</summary>
@@ -153,22 +161,14 @@ namespace HotW.Client
                 s.AimAngle = _controllerAimAngle;
                 s.AimPoint = new Vector3(playerX + Mathf.Cos(s.AimAngle) * 4f, AimPlaneHeight, playerZ + Mathf.Sin(s.AimAngle) * 4f);
             }
-            else if (cam != null)
-            {
-                Ray ray = cam.ScreenPointToRay(mouse);
-                Plane plane = new Plane(Vector3.up, new Vector3(0f, AimPlaneHeight, 0f));
-                float dist;
-                if (plane.Raycast(ray, out dist))
-                {
-                    Vector3 p = ray.GetPoint(dist);
-                    s.AimPoint = p;
-                    s.AimAngle = Mathf.Atan2(p.z - playerZ, p.x - playerX);
-                }
-            }
+            else if(cam!=null) AimMouse(cam,playerX,playerZ);
 
+            if(!Input.GetMouseButton(0)) _uiLeft=false;
+            if(!Input.GetMouseButton(1)) _uiRight=false;
             bool mouseAllowed = !PointerOverUi && !BuildMode;
-            s.Primary = (mouseAllowed && Input.GetMouseButton(0)) || rt > 0.4f;
-            s.Secondary = (mouseAllowed && Input.GetMouseButton(1)) || lt > 0.4f;
+            if(!mouseAllowed) CapturePointer();
+            s.Primary = (mouseAllowed && !_uiLeft && Input.GetMouseButton(0)) || rt > 0.4f;
+            s.Secondary = (mouseAllowed && !_uiRight && Input.GetMouseButton(1)) || lt > 0.4f;
 
             float rot = 0f;
             if (keys)
@@ -182,11 +182,24 @@ namespace HotW.Client
 
             s.Zoom = PointerOverUi || PointerOverChat ? 0f : Input.mouseScrollDelta.y;
             s.Interact = (keys && Input.GetKeyDown(KeyCode.F)) || Input.GetKeyDown(KeyCode.JoystickButton0);
-            s.Cancel = Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1);
+            s.Cancel = (keys && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(KeyCode.JoystickButton1);
+            s.Reload = keys && (Input.GetKeyDown(KeyCode.R) || Input.GetKeyDown(KeyCode.JoystickButton8));
             s.Whip = (keys && Input.GetKey(KeyCode.V)) || Input.GetKey(KeyCode.JoystickButton2);
-            s.Ability = (keys && Input.GetKeyDown(KeyCode.Space)) || Input.GetKeyDown(KeyCode.JoystickButton3);
+            s.Ability = keys && (Input.GetKeyDown(KeyCode.LeftShift) || Input.GetKeyDown(KeyCode.RightShift)
+                || Input.GetKeyDown(KeyCode.JoystickButton3));
+            s.ToggleLookAhead = keys && Input.GetKeyDown(KeyCode.Tab);
             s.ResetCamera = (keys && Input.GetKeyDown(KeyCode.X)) || Input.GetKeyDown(KeyCode.JoystickButton9);
             s.ToggleBags = (keys && Input.GetKeyDown(KeyCode.B)) || Input.GetKeyDown(KeyCode.JoystickButton6);
+        }
+
+        public void AimMouse(Camera cam,float x,float z)
+        {
+            Ray ray=cam.ScreenPointToRay(Input.mousePosition);
+            Plane plane=new Plane(Vector3.up,new Vector3(0,AimPlaneHeight,0));
+            float distance;
+            if(!plane.Raycast(ray,out distance)) return;
+            State.AimPoint=ray.GetPoint(distance);
+            State.AimAngle=Mathf.Atan2(State.AimPoint.z-z,State.AimPoint.x-x);
         }
 
         public void Clear()
@@ -199,9 +212,9 @@ namespace HotW.Client
             State.Zoom = 0f;
             State.Interact = false;
             State.Cancel = false;
-            State.Whip = false;
+            State.Whip = State.Reload = false;
             State.Ability = false;
-            State.ResetCamera = false;
+            State.ResetCamera = State.ToggleLookAhead = false;
             State.ToggleBags = false;
         }
     }

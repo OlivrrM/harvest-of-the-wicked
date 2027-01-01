@@ -87,7 +87,10 @@ namespace HotW.Shared
         public const byte ChainLink = 38;
         /// <summary>A 1-tile chain-link return along a tile edge (see Scenery).</summary>
         public const byte ChainLinkEnd = 39;
-        public const int Count = 40;
+        public const byte MillStock = 40;
+        public const byte Hoard = 41;
+        public const byte Furnace=42, Pole=43, Snapped=44, PawnBoard=45, Atm=46, Effigy=47, Rejects=48;
+        public const int Count = Rejects + 1;
     }
 
     [Flags]
@@ -102,7 +105,7 @@ namespace HotW.Shared
         Encloses = 4,
         Destructible = 8,
         PlayerPlaced = 16,
-        /// <summary>Only damaged by tools (the lumberjack axe).</summary>
+        /// <summary>Only damaged by tools (the Lumber Axe).</summary>
         Choppable = 32,
         Light = 64,
         /// <summary>Walking onto it triggers something (building entrances / exits).</summary>
@@ -135,6 +138,7 @@ namespace HotW.Shared
         /// <summary>How much of a projectile's ricochet budget a bounce off this block costs (default 1, 0.5 doubles bounces).</summary>
         public float RicochetDecay = 1f;
         public int MaxHp;
+        public int ForestryXp;
         public float LightRadius;
         /// <summary>
         /// Half the width of the square this block blocks walkers and shots with, centred in its tile. 0.5 fills
@@ -193,7 +197,7 @@ namespace HotW.Shared
             B(BlockType.None, "None", BlockFlags.None, 1f, 0, 0f);
             B(BlockType.StoneWall, "Stone Wall", wall, 1f, 0, 0f);
             B(BlockType.Boulder, "Boulder", BlockFlags.Solid | BlockFlags.BlocksProjectiles, 1f, 0, 0f);
-            B(BlockType.Tree, "Tree", BlockFlags.Solid | BlockFlags.BlocksProjectiles | BlockFlags.Destructible | BlockFlags.Choppable, 1f, 30, 0f);
+            B(BlockType.Tree, "Tree", BlockFlags.Solid | BlockFlags.BlocksProjectiles | BlockFlags.Destructible | BlockFlags.Choppable, 1f, 140, 0f);
             B(BlockType.Stump, "Stump", BlockFlags.None, 1f, 0, 0f);
             B(BlockType.LumberWall, "Lumber Wall", wall | BlockFlags.Destructible | BlockFlags.PlayerPlaced, 1f, 120, 0f);
             B(BlockType.Door, "Door", wall | BlockFlags.Destructible | BlockFlags.PlayerPlaced | BlockFlags.FactionDoor, 1f, 80, 0f);
@@ -228,6 +232,15 @@ namespace HotW.Shared
             B(BlockType.WheelieBin, "Wheelie Bin", BlockFlags.Solid | BlockFlags.BlocksProjectiles, 1f, 0, 0f);
             B(BlockType.Drum, "Steel Drum", BlockFlags.Solid | BlockFlags.BlocksProjectiles, 1f, 0, 0f);
             B(BlockType.FireDrum, "Burning Drum", BlockFlags.Solid | BlockFlags.BlocksProjectiles | BlockFlags.Light, 1f, 0, 4.5f);
+            B(BlockType.MillStock, "Mill stock", BlockFlags.Solid, 1f, 0, 0f);
+            B(BlockType.Furnace,"The Cinder Maw",BlockFlags.Solid|BlockFlags.BlocksProjectiles|BlockFlags.Light,1f,0,4f);
+            B(BlockType.Pole,"Power pole",BlockFlags.Solid,1f,0,0);
+            B(BlockType.Snapped,"Broken pole",BlockFlags.None,1f,0,0);
+            B(BlockType.Atm,"ATM",BlockFlags.Solid,1f,0,0);
+            B(BlockType.Effigy,"Weathered statue",BlockFlags.Solid,1f,0,0);
+            B(BlockType.Rejects,"Unsold junk",BlockFlags.Solid,1f,0,0);
+            B(BlockType.PawnBoard,"Pawn shop",BlockFlags.Solid,1f,0,0);
+            B(BlockType.Hoard, "Salvage", BlockFlags.Solid, 1f, 0, 0f);
             B(BlockType.Chair, "Folding Chair", BlockFlags.Solid, 1f, 0, 0f);
             B(BlockType.CurbBag, "Rubbish Bags", BlockFlags.None, 1f, 0, 0f);
             B(BlockType.Car, "Parked Car", BlockFlags.Solid | BlockFlags.BlocksProjectiles, 1f, 0, 0f);
@@ -236,6 +249,7 @@ namespace HotW.Shared
 
             // Hitboxes smaller than the tile, sized to the models (half widths, 0.5 = whole tile). Tree trunks are
             // thin enough (0.3 wide) for a player (0.6 wide) to slip between two trees, side by side or diagonal.
+            Block(BlockType.Tree).ForestryXp = 1;
             Hitbox(BlockType.Tree, 0.15f);
             Hitbox(BlockType.Boulder, 0.4f);
             Hitbox(BlockType.Lamppost, 0.15f);
@@ -254,6 +268,13 @@ namespace HotW.Shared
             Hitbox(BlockType.WheelieBin, 0.17f);
             Hitbox(BlockType.Drum, 0.15f);
             Hitbox(BlockType.FireDrum, 0.15f);
+            Hitbox(BlockType.MillStock, .41f);
+            Hitbox(BlockType.Pole,.13f);
+            Hitbox(BlockType.PawnBoard,.35f);
+            Hitbox(BlockType.Atm,.37f);
+            Hitbox(BlockType.Effigy,.28f);
+            Hitbox(BlockType.Rejects,.42f);
+            Hitbox(BlockType.Hoard, .43f);
             Hitbox(BlockType.Chair, 0.16f);
             // A car stands across two columns of tiles, its middle on the line between them: each column's box
             // covers the half of the body over it (about 1.25 tiles wide in all) and the tile's whole length.

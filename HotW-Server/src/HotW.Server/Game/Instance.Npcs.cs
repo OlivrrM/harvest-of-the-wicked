@@ -16,6 +16,9 @@ public sealed partial class Instance
     {
         EntityTypeDef def = EntityTypes.Get(type);
         if (def == null || def.Kind == EntityKind.Player || def.Kind == EntityKind.LootBag) return null;
+        bool varyingSize = def.VariesInSize;
+        def = def.RollSpawn(_rng);
+        if (def.RadiusTo > 0 && Collision.Overlaps(Map, x, z, def.Radius, def.Faction != 0 ? def.Faction : faction)) return null;
         NpcEntity n = new()
         {
             TypeId = type,
@@ -30,7 +33,7 @@ public sealed partial class Instance
             Spawn = sp,
             HomeX = x,
             HomeZ = z,
-            SpawnFlags = (byte)((def.Kind == EntityKind.Boss ? SpawnFlags.Boss : 0) | (def.Role != NpcRole.None ? SpawnFlags.Interactable : 0))
+            SpawnFlags = (byte)((varyingSize ? SpawnFlags.CustomSize : 0) | (def.Kind == EntityKind.Boss ? SpawnFlags.Boss : 0) | (def.Role != NpcRole.None ? SpawnFlags.Interactable : 0))
         };
         if (n.IsPest)
         {
@@ -38,8 +41,9 @@ public sealed partial class Instance
             int bonus = WildLevelBonus(x, z);
             if (bonus > 0)
             {
-                n.Level += bonus;
-                n.MaxHp = (int)MathF.Round(def.MaxHp * (1f + 0.12f * bonus));
+                // Explicit level and HP ranges already define the final bounds. Keep legacy scaling for fixed fields.
+                if (def.LevelTo == 0) n.Level += bonus;
+                if (def.MaxHpTo == 0) n.MaxHp = (int)MathF.Round(def.MaxHp * (1f + 0.12f * bonus));
                 n.Hp = n.MaxHp;
                 n.DamageMult = 1f + 0.08f * bonus;
             }
@@ -53,7 +57,10 @@ public sealed partial class Instance
         n.Ctx.MoveSpeed = def.Speed;
         n.Ctx.Radius = def.Radius;
         n.Ctx.HasAmmo = true;
+        n.Magazine = n.Ctx.Weapon?.AmmoCapacity ?? 0;
         n.Space = sp != null && sp.BuildingId >= 0 ? sp.BuildingId : SpaceAt(x, z);
+        if (type == EntityTypes.WashedLarvae && !PlaceLarva(n)) return null;
+        if (type == EntityTypes.MillHand) n.NextVisit = Time + 24;
         n.NextThink = Time + _rng.NextDouble() * 0.5;
         AddEntity(n);
         if (sp != null) sp.EntityId = n.Id;
@@ -77,6 +84,8 @@ public sealed partial class Instance
         SpawnCategory.Boss => _gp.BossRespawnSeconds,
         SpawnCategory.HollowBoss => _gp.BossRespawnSeconds,
         SpawnCategory.Hollow => _gp.HollowRespawnSeconds,
+        SpawnCategory.StrayDog => 60,
+        SpawnCategory.Resident => 90,
         _ => 600
     };
 
@@ -85,6 +94,24 @@ public sealed partial class Instance
     {
         if (!_gp.FactionNpcs && FactionPerson(sp)) return false;
         if (CreatureSpawn(sp) && !CreatureOn(sp.Type)) return false;
+        // A player's construction may now occupy this point. Retry without digging through it.
+        float spawnX = sp.X, spawnZ = sp.Z;
+        if (sp.Category == SpawnCategory.StrayDog)
+        {
+            for(int i=0;i<=20;i++)
+            {
+                spawnX=sp.X+(i==20?0:_rng.Next(-3,4));
+                spawnZ=sp.Z+(i==20?0:_rng.Next(-3,4));
+                if(ResidentStop(spawnX,spawnZ) && !Collision.Overlaps(Map,spawnX,spawnZ,EntityTypes.Get(sp.Type).Radius,sp.Faction)
+                    && !Layout.Buildings.Any(b=>b.OutX==(int)spawnX && b.OutZ==(int)spawnZ))break;
+                if(i==20)return false;
+            }
+        }
+        if (sp.Category == SpawnCategory.Resident)
+        {
+            if (!free && BuildingsStanding(sp.Faction) == 0) return false;
+            if (sp.BuildingId < 0 && !FindStop(sp.X, sp.Z, (sp.Index & 1) == 0 ? 1 : -1, out spawnX, out spawnZ)) return false;
+        }
         if (sp.BuildingId >= 0)
         {
             BuildingInfo b = Layout.BuildingById(sp.BuildingId);
@@ -92,10 +119,13 @@ public sealed partial class Instance
         }
         if (sp.Category == SpawnCategory.Cache)
         {
-            BuildingInfo cb = sp.BuildingId >= 0 ? Layout.BuildingById(sp.BuildingId) : null;
-            int biome = cb != null && cb.OutX >= 0 && cb.OutX < Layout.MainWidth && cb.OutZ >= 0 && cb.OutZ < Map.Height ? Layout.BiomeAt(cb.OutX, cb.OutZ) : 0;
-            int level = 3 + (cb != null ? WildLevelBonus(cb.OutX, cb.OutZ) * 3 : 0);
-            List<ItemStack> items = Loot.Roll(Loot.Cache, _rng, level, biome, 0, 0);
+            List<ItemStack> items = Loot.Roll(_rng, LootTables.Cache);
+            if (items.Count == 0)
+            {
+                // A failed cache roll waits for the next cycle without creating an empty bag.
+                sp.RespawnAt = LootTables.Cache == null ? double.MaxValue : Time + RespawnDelay(sp);
+                return true;
+            }
             LootBagEntity bag = DropBag(sp.X, sp.Z, sp.BuildingId, items, 0, sp);
             sp.EntityId = bag.Id;
             return true;
@@ -112,11 +142,12 @@ public sealed partial class Instance
                 _factionDirty = true;
             }
         }
-        return SpawnNpc(sp.Type, sp.Faction, sp.X, sp.Z, sp) != null;
+        return SpawnNpc(sp.Type, sp.Faction, spawnX, spawnZ, sp) != null;
     }
 
     /// <summary>The creatures GameplayConfig.Creatures lets spawn, by type (built when first needed).</summary>
     HashSet<ushort> _creaturesOn;
+    bool _wildPestsOn;
 
     /// <summary>True when an enemy creature of this type may spawn by itself (GameplayConfig.Creatures).</summary>
     bool CreatureOn(ushort type)
@@ -128,14 +159,19 @@ public sealed partial class Instance
             {
                 EntityTypeDef d = EntityTypes.FindByName(name);
                 if (d == null) Log.Warn($"Gameplay.Creatures: no creature is called '{name}'.");
-                else _creaturesOn.Add(d.Id);
+                else
+                {
+                    _creaturesOn.Add(d.Id);
+                    if (d.Kind == EntityKind.Pest) _wildPestsOn = true;
+                }
             }
         }
         return _creaturesOn.Contains(type);
     }
 
-    /// <summary>An enemy that spawns by itself (the Hollow's creatures), which GameplayConfig.Creatures must list.</summary>
-    static bool CreatureSpawn(SpawnPoint sp) => sp.Category == SpawnCategory.Hollow || sp.Category == SpawnCategory.HollowBoss;
+    /// <summary>A naturally occurring creature, which GameplayConfig.Creatures must list.</summary>
+    static bool CreatureSpawn(SpawnPoint sp) => sp.Category == SpawnCategory.StrayDog ||
+        sp.Category == SpawnCategory.Hollow || sp.Category == SpawnCategory.HollowBoss;
 
     /// <summary>One of a playable faction's people (a guard, vendor or boss), which GameplayConfig.FactionNpcs can turn off.</summary>
     static bool FactionPerson(SpawnPoint sp) =>
@@ -302,7 +338,7 @@ public sealed partial class Instance
 
         // Only the creatures GameplayConfig.Creatures lists spawn; with none listed, no pests at all.
         CreatureOn(0);
-        if (_creaturesOn.Count == 0) return;
+        if (!_wildPestsOn) return;
         int perPlayer = fullMoon ? _gp.PestsPerPlayerFullMoon : night ? _gp.PestsPerPlayerNight : _gp.PestsPerPlayerDay;
         int outdoors = 0;
         foreach (PlayerEntity p in Players) if (p.Space < 0 && p.Alive) outdoors++;
@@ -327,18 +363,20 @@ public sealed partial class Instance
             for (int retry = 0; retry < 8 && !CreatureOn(type); retry++) type = PickPest(Layout.BiomeAt((int)x, (int)z), night, fullMoon);
             if (!CreatureOn(type)) continue;
             EntityTypeDef pd = EntityTypes.Get(type);
+            if (pd.Biome != 0 && pd.Biome != Layout.BiomeAt((int)x, (int)z)) continue;
             // Full-moon creatures keep much further from the bases than ordinary pests.
             float buffer = PestBaseBuffer(pd);
             if (!CanSpawnPestAt(x, z, buffer)) continue;
             bool packs = pd != null && (pd.PestSlot == EntityTypes.PestSlotDayLow || pd.PestSlot == EntityTypes.PestSlotNightLow ||
                                         type == EntityTypes.Rat || type == EntityTypes.Bat);
-            int pack = packs ? _rng.Next(1, 4) : 1;
+            int pack = packs ? _rng.Next(1, type == EntityTypes.Rat ? 3 : 4) : 1;
             for (int k = 0; k < pack && pests < target; k++)
             {
                 float px = x + (float)(_rng.NextDouble() - 0.5) * 2f, pz = z + (float)(_rng.NextDouble() - 0.5) * 2f;
+                if (pd.Biome != 0 && pd.Biome != Layout.BiomeAt((int)px,(int)pz)) continue;
                 if (!CanSpawnPestAt(px, pz, buffer)) continue;
-                SpawnNpc(type, FactionId.Pests, px, pz, null);
-                pests++;
+                if (type == EntityTypes.DitchHeron && !FindHeronBank(ref px, ref pz, pd.Biome, buffer)) continue;
+                if (SpawnNpc(type, FactionId.Pests, px, pz, null) != null) pests++;
             }
         }
     }
@@ -349,6 +387,22 @@ public sealed partial class Instance
     /// </summary>
     ushort PickPest(int biome, bool night, bool fullMoon)
     {
+        EntityTypeDef larva = EntityTypes.Get(EntityTypes.WashedLarvae);
+        if (CreatureOn(larva.Id) && (larva.Biome == 0 || larva.Biome == biome) &&
+            (!larva.NightOnly || night) && (!larva.FullMoonOnly || fullMoon) && _rng.Next(100)<6)
+            return larva.Id;
+        // Custom pests still require explicit enablement in Gameplay.Creatures.
+        int eligible = 0;
+        ushort candidate = 0;
+        foreach (ushort id in _creaturesOn)
+        {
+            if (id < EntityTypes.FirstDesign && id != EntityTypes.Maggot && id != EntityTypes.DitchHeron && id != EntityTypes.Rat) continue;
+            EntityTypeDef d = EntityTypes.Get(id);
+            if (d.Kind != EntityKind.Pest || (d.Biome != 0 && d.Biome != biome) ||
+                (d.NightOnly && !night) || (d.FullMoonOnly && !fullMoon)) continue;
+            if (_rng.Next(++eligible) == 0) candidate = id;
+        }
+        if (eligible > 0 && _rng.Next(eligible + 3) < eligible) return candidate;
         if (Factions.IsPlayable(biome))
         {
             int slot;
@@ -362,6 +416,7 @@ public sealed partial class Instance
                     roll < 78 ? EntityTypes.PestSlotNightLow : EntityTypes.PestSlotNightMid;
             }
             ushort type = EntityTypes.BiomePest(biome, slot);
+            if (eligible > 0 && !CreatureOn(type)) return candidate;
             if (EntityTypes.Get(type) != null) return type;
         }
         return PickHollowPest(night, fullMoon);
@@ -381,6 +436,25 @@ public sealed partial class Instance
         if (r < 50) return EntityTypes.Bat;
         if (r < 78) return EntityTypes.Ghoul;
         return EntityTypes.Wisp;
+    }
+
+    // Prefer a dry bank, but allow occasional sightings in scrub on drier maps.
+    bool FindHeronBank(ref float x, ref float z, int biome, float buffer)
+    {
+        for (int radius = 0; radius <= 5; radius++)
+        for (int i = -radius; i <= radius; i++)
+        for (int j = -radius; j <= radius; j++)
+        {
+            if (Math.Max(Math.Abs(i), Math.Abs(j)) != radius) continue;
+            int a = (int)x + i, b = (int)z + j;
+            if (Map.GroundAt(a,b) == GroundType.Water ||
+                (Map.GroundAt(a+1,b) != GroundType.Water && Map.GroundAt(a-1,b) != GroundType.Water &&
+                 Map.GroundAt(a,b+1) != GroundType.Water && Map.GroundAt(a,b-1) != GroundType.Water)) continue;
+            if (biome != 0 && Layout.BiomeAt(a,b) != biome || !CanSpawnPestAt(a+.5f,b+.5f,buffer)) continue;
+            x = a + .5f; z = b + .5f;
+            return true;
+        }
+        return !Map.Wading(x,z) && _rng.Next(3) == 0;
     }
 
     bool CanSpawnPestAt(float x, float z, float baseBuffer)
@@ -452,16 +526,44 @@ public sealed partial class Instance
         {
             NpcEntity n = (NpcEntity)e;
             if (n.Removed || !n.Alive) continue;
-            if (Time >= n.NextThink) Think(n);
+            bool afraid = n.FearUntil > Time;
+            bool controlled = afraid || n.BlindUntil > Time;
+            if (n.TargetId != 0 && Entities.TryGetValue(n.TargetId, out var quarry) && !Detects(n,quarry))
+                LoseTarget(n);
+            if (!controlled && n.Windup == null && Time >= n.NextThink) Think(n);
             if (n.Asleep) continue;
-            BuildInput(n);
+            if (n.Ctx.Weapon?.Weapon == WeaponType.Firearm) TickNpcMagazine(n, dt);
+            bool committed = n.Windup != null || Time < n.RecoveryUntil;
+            if (committed) n.Input = default;
+            else if (controlled) DisorientedInput(n, afraid);
+            else BuildInput(n);
             float ox = n.X, oz = n.Z;
             n.Events.Clear();
-            n.Ctx.MoveSpeed = n.Def.Speed * (n.SlowTimer > 0f ? Balance.OrbSlowMultiplier : 1f);
+            n.Ctx.MoveSpeed = (afraid ? MathF.Max(n.Def.Speed, Balance.PlayerSpeed) * Balance.FearSpeed : n.Def.Speed) * (n.SlowTimer > 0f ? Balance.OrbSlowMultiplier : 1f);
             PlayerSim.Step(ref n.Sim, n.Input, n.Ctx, dt, n.Events);
-            HandleSimEvents(n, ox, oz);
+            if (n.Windup != null) ResolveSpecial(n, dt);
+            else HandleSimEvents(n, ox, oz);
+            if (!n.Removed && n.Body != null) TrailLarva(n,ox,oz);
             if (!n.Removed) _grid.Update(n);
         }
+    }
+
+    // NPCs have spare ammunition but expose a real pause between magazines.
+    void TickNpcMagazine(NpcEntity n, float dt)
+    {
+        if (n.Magazine > 0) return;
+        n.Ctx.CanAttack = false;
+        if (Time - n.LastAttackAt < .18 || n.Sim.Stun > 0) return;
+        if (n.Sim.ReloadLeft <= 0)
+        {
+            n.Sim.ReloadLeft = n.Sim.ReloadTotal = n.Ctx.Weapon.ReloadTime;
+            Action(n, EntityActionType.Reload, n.Sim.Facing, n.Sim.ReloadTotal);
+        }
+        n.Sim.ReloadLeft = Math.Max(0, n.Sim.ReloadLeft - dt);
+        if (n.Sim.ReloadLeft > 0) return;
+        n.Sim.ReloadTotal = 0;
+        n.Magazine = n.Ctx.Weapon.AmmoCapacity;
+        n.Ctx.CanAttack = true;
     }
 
     ServerEntity Target(NpcEntity n)
@@ -474,6 +576,18 @@ public sealed partial class Instance
     void Think(NpcEntity n)
     {
         n.NextThink = Time + 0.25 + _rng.NextDouble() * 0.2;
+        // Anything capable of combat, including neutral animals and runners,
+        // treats the escaped object as a threat regardless of normal faction rules.
+        LostCube quarry = CubeInSight(n);
+        if (quarry != null)
+        {
+            n.Asleep = false;
+            n.State = AiState.Chase;
+            n.TargetId = quarry.Id;
+            n.WantsCast = false;
+            if (!n.IsStatic) PlanPath(n, quarry.X, quarry.Z);
+            return;
+        }
         bool awake = false;
         foreach (PlayerEntity p in Players)
         {
@@ -482,6 +596,17 @@ public sealed partial class Instance
                 awake = true;
                 break;
             }
+        }
+        bool resident = EntityTypes.IsResident(n.TypeId) && n.Spawn != null;
+        // Visits must finish even when the last player goes outside. A player
+        // waiting indoors also keeps the street by that house active.
+        if (!awake && resident)
+        {
+            awake = n.Space >= 0;
+            if (!awake)
+                foreach (PlayerEntity p in Players)
+                    if (p.Space >= 0 && Layout.BuildingById(p.Space) is BuildingInfo house &&
+                        Dist(n.X, n.Z, house.OutX, house.OutZ) < WakeRadius) { awake = true; break; }
         }
         if (!awake && n.TargetId == 0)
         {
@@ -505,7 +630,7 @@ public sealed partial class Instance
             if (stale != null) foreach (int id in stale) n.Aggro.Remove(id);
         }
 
-        float homeDist = Dist(n.X, n.Z, n.HomeX, n.HomeZ);
+        float homeDist = resident && n.Space >= 0 ? 0 : Dist(n.X, n.Z, n.HomeX, n.HomeZ);
         if (n.State == AiState.Return)
         {
             if (n.LastDamagedAt > n.ReturnStartedAt)
@@ -530,7 +655,8 @@ public sealed partial class Instance
         // runs home and heals quickly on the way.
         ServerEntity target = Target(n);
         float leash = n.IsPest ? 60f : n.Def.Leash;
-        bool beyondLeash = !n.IsPest && homeDist > leash;
+        bool onErrand = resident && n.Space<0 && (n.UsingMachine || Time<n.AtMachineUntil) && target==null && n.TargetId==0;
+        bool beyondLeash = !n.IsPest && !onErrand && homeDist > leash;
         bool inFight = Time - n.LastDamagedAt <= Balance.NpcDisengageSeconds;
         bool givesUp = beyondLeash && !inFight;
         if (target != null)
@@ -558,6 +684,16 @@ public sealed partial class Instance
             n.HomeX = n.X;
             n.HomeZ = n.Z;
         }
+        if (target != null && (n.Def.ResidentVariant == EntityTypes.PeonRunner || n.Def.ResidentVariant == EntityTypes.Peon && n.Hp * 2 <= n.MaxHp))
+        {
+            RunFrom(n, target);
+            return;
+        }
+        // A growl means this creature picked YOU. Preserve stealth, neutrality
+        // and flight decisions, then deliver after the client knows the source.
+        if (target is PlayerEntity prey && n.TargetId != prey.Id && Time >= n.NextAlert)
+            n.PendingAlert = prey.Id;
+        else if (target == null || target.Id != n.PendingAlert) n.PendingAlert = 0;
         n.TargetId = target != null ? target.Id : 0;
         n.State = target != null ? AiState.Chase : AiState.Idle;
 
@@ -587,22 +723,30 @@ public sealed partial class Instance
             ItemDef w = n.Ctx.Weapon;
             if (Time >= n.NextAttackDecision)
             {
-                n.WantsCast = w != null && w.Weapon == WeaponType.Orb && _rng.NextDouble() < n.Def.CastPreference;
+                n.WantsCast = w != null && w.CanChargeOrb && _rng.NextDouble() < n.Def.CastPreference;
                 n.NextAttackDecision = Time + (n.WantsCast ? 2.5 + w.CastTime : 1.2 + _rng.NextDouble());
                 n.AimError = (float)((_rng.NextDouble() - 0.5) * 0.12);
             }
+            if (resident) { n.ApproachingDoor = false; n.UsingMachine=false; n.AtMachineUntil=0; }
+            if (n.TypeId == EntityTypes.StrayDog || EntityTypes.IsResident(n.TypeId)) n.HasWander = false;
             if (!n.IsStatic) PlanPath(n, target.X, target.Z);
             return;
         }
 
         n.WantsCast = false;
+        if (EntityTypes.IsResident(n.TypeId) && n.Spawn != null)
+        {
+            ResidentRoutine(n);
+            return;
+        }
         if (!n.IsStatic && n.Spawn != null && n.Spawn.WanderRadius > 0f && Time >= n.NextWander && !n.HasWander)
         {
             n.NextWander = Time + 3 + _rng.NextDouble() * 5;
             float a = (float)(_rng.NextDouble() * MathUtil.TwoPi);
             float r = (float)_rng.NextDouble() * n.Spawn.WanderRadius;
             float wx = n.HomeX + MathF.Cos(a) * r, wz = n.HomeZ + MathF.Sin(a) * r;
-            if (!Collision.Overlaps(Map, wx, wz, n.Radius, n.Faction) && SpaceAt(wx, wz) == n.Space)
+            if (!Collision.Overlaps(Map, wx, wz, n.Radius, n.Faction) && SpaceAt(wx, wz) == n.Space &&
+                (n.TypeId != EntityTypes.StrayDog || (!Map.Wading(wx, wz) && WalkLineClear(n, wx, wz))))
             {
                 n.WanderX = wx;
                 n.WanderZ = wz;
@@ -610,12 +754,12 @@ public sealed partial class Instance
                 n.Path.Clear();
             }
         }
-        else if (n.IsPest && !n.HasWander && Time >= n.NextWander)
+        else if (n.IsPest && !n.IsStatic && n.TypeId != EntityTypes.DitchHeron && !n.HasWander && Time >= n.NextWander)
         {
-            n.NextWander = Time + 4 + _rng.NextDouble() * 6;
+            n.NextWander = Time + (n.Body != null ? 1.8 + _rng.NextDouble() * 1.3 : 4 + _rng.NextDouble() * 6);
             float a = (float)(_rng.NextDouble() * MathUtil.TwoPi);
             float wx = n.X + MathF.Cos(a) * 5f, wz = n.Z + MathF.Sin(a) * 5f;
-            if (!Collision.Overlaps(Map, wx, wz, n.Radius, n.Faction) && DistanceToFactionBase(wx, wz) > PestKeepOut(n) + 2f)
+            if ((n.Body==null || WalkLineClear(n,wx,wz)) && !Collision.Overlaps(Map, wx, wz, n.Radius, n.Faction) && DistanceToFactionBase(wx, wz) > PestKeepOut(n) + 2f)
             {
                 n.WanderX = wx;
                 n.WanderZ = wz;
@@ -633,7 +777,7 @@ public sealed partial class Instance
         foreach (KeyValuePair<int, double> kv in n.Aggro)
         {
             if (!Entities.TryGetValue(kv.Key, out ServerEntity t) || !t.Targetable || t.Space != n.Space) continue;
-            if (!PestMayHunt(n, t)) continue;
+            if (!Detects(n,t) || !PestMayHunt(n, t)) continue;
             float d = Dist(n, t);
             // Someone shooting at it from afar is still worth chasing.
             float reach = n.Def.Sight * (Time - kv.Value <= Balance.NpcDisengageSeconds ? 3f : 1.6f);
@@ -641,12 +785,12 @@ public sealed partial class Instance
             best = t;
             bestD = d;
         }
-        if (best != null) return best;
+        if (best != null || n.Def.RetaliateOnly) return best;
         QueryNear(n.X, n.Z, n.Def.Sight, _query);
         foreach (ServerEntity t in _query)
         {
             if (t == n || !t.Targetable || t.Space != n.Space || t.Invulnerable) continue;
-            if (!IsHostileTo(n, t) || !PestMayHunt(n, t)) continue;
+            if (!Detects(n,t) || !IsHostileTo(n, t) || !PestMayHunt(n, t)) continue;
             float d = Dist(n, t);
             if (d >= bestD || !LineOfSight(n.X, n.Z, t.X, t.Z)) continue;
             best = t;
@@ -737,6 +881,99 @@ public sealed partial class Instance
         return true;
     }
 
+    // Local steering only while the direct route is clear. Never override pathfinding,
+    // errands, retreat, committed strikes or a stationary cast. Speed stays data-driven.
+    void CombatFootwork(NpcEntity n, ServerEntity t, ItemDef w, float d, float desired, ref float mx, ref float mz)
+    {
+        var mode = n.Def.MovementPattern;
+        if (mode == CombatMovement.Direct || n.IsStatic || n.Def.Speed <= 0 || d < .05f ||
+            n.PathIndex < n.Path.Count || d > Math.Max(6, desired * 1.65f) || !WalkLineClear(n,t.X,t.Z)) return;
+
+        float age = (float)(Time - n.ChaseStarted);
+        float side = (n.Id & 1) == 0 ? 1 : -1;
+        float since = (float)(Time - n.LastAttackAt);
+        float dx = (t.X-n.X)/d, dz = (t.Z-n.Z)/d;
+        float forward = 1, across = 0;
+        bool melee = w.Weapon == WeaponType.Melee;
+        float reach = melee ? w.Range+t.Radius : desired;
+        bool close = d <= reach;
+        switch (mode)
+        {
+            case CombatMovement.Slither:
+                // Contract, curl round the prey, then straighten out for the bite.
+                if (close) return;
+                float beat = age % 1.64f;
+                if (beat > 1.36f) { mx = mz = 0; return; }
+                // Alternate the bend as the body stretches out.
+                across = .81f * MathF.Sin(age * 3.83f);
+                forward = MathF.Sqrt(1-across*across);
+                break;
+            case CombatMovement.Skitter:
+                // Dart in on a diagonal, break across the target's last direction
+                // of travel, then slip past one shoulder during recovery.
+                if (n.Sim.AttackCooldown > 0f && d < reach + .95f)
+                {
+                    across = .96f;
+                    forward = d < reach ? -.28f : .28f;
+                }
+                else
+                {
+                    if (close) return;
+                    float leg = (age + (n.Id % 5)*.13f) % 1.19f;
+                    across = leg < .34f ? .65f : leg < .55f ? -.84f : .11f;
+                    forward = MathF.Sqrt(1-across*across);
+                    float lateral = n.LeadZ*dx - n.LeadX*dz;
+                    if (MathF.Abs(lateral) > 1f && leg >= .55f)
+                    {
+                        side = MathF.Sign(lateral);
+                        across = .46f; forward = .888f;
+                    }
+                }
+                break;
+            case CombatMovement.Weave:
+                if (close) return;
+                across = MathF.Sin(age * 6.5f) * .83f;
+                forward = MathF.Sqrt(1-across*across);
+                break;
+            case CombatMovement.Flank:
+                if (close) return;
+                float flank = age % 3.3f;
+                if (flank > 1.05f) return;
+                across = .89f;
+                forward = .45f;
+                break;
+            case CombatMovement.HitAndRun:
+                if (since > 1.15f) return;
+                if (d > reach + 2.4f) { mx = mz = 0; return; }
+                forward = -.78f;
+                across = .59f;
+                break;
+            case CombatMovement.Orbit:
+                // Ranged attackers circle at firing distance. Melee ones circle between strikes.
+                if (melee && n.Sim.AttackCooldown < .25f) return;
+                forward = Math.Clamp((d-reach)*.76f,-.73f,.86f);
+                across = MathF.Sqrt(1-forward*forward);
+                break;
+            case CombatMovement.KeepDistance:
+                if (melee && n.Sim.AttackCooldown < .2f) return;
+                if (d > reach*1.12f) return;
+                if (d > reach*.72f) { mx = mz = 0; return; }
+                forward = -.92f;
+                across = .32f;
+                break;
+        }
+        // Try the other shoulder at a wall. Otherwise keep the original steering.
+        for (int i=0; i<2; ++i, side=-side)
+        {
+            float vx=dx*forward-dz*across*side, vz=dz*forward+dx*across*side;
+            float x=n.X, z=n.Z;
+            if (Collision.Move(Map,ref x,ref z,vx*.52f,vz*.52f,n.Radius,n.Faction) ||
+                SpaceAt(x,z)!=n.Space || !LineOfSight(x,z,t.X,t.Z)) continue;
+            mx=vx; mz=vz;
+            return;
+        }
+    }
+
     void BuildInput(NpcEntity n)
     {
         float mx = 0f, mz = 0f;
@@ -757,8 +994,36 @@ public sealed partial class Instance
                 WeaponType.Firearm => w.Range * 0.55f,
                 _ => w.Range * 0.6f
             };
+            if (los) Observe(n, t);
+            else n.ObservedTarget = 0;
+            bool withdrawing = n.Def.MovementPattern == CombatMovement.HitAndRun && Time-n.LastAttackAt < 1.15;
+            if (los && !withdrawing && !HuntsGrub(n,t) && (
+                (n.Body!=null && TryCounterbite(n,t,w,d)) || TrySpecial(n, t, w, aim, d) ||
+                (w.Weapon == WeaponType.Melee && TryAdvance(n, t, w, d))))
+            {
+                n.Input = default;
+                return;
+            }
             bool move = !n.IsStatic && (d > desired || !los);
-            if (move && Steer(n, t.X, t.Z, out float sx, out float sz, out int doorX, out int doorZ))
+            float goalX = t.X, goalZ = t.Z;
+            bool hunting = HuntsGrub(n,t) && w.Id == Items.PincerBite && !n.IsStatic && n.Def.Speed > 0;
+            if (hunting && los)
+            {
+                if (StalkGrub(n,t,w,d,ref goalX,ref goalZ)) return;
+                move = d > w.Range * (1 - MeleeSim.BiteRadius);
+            }
+            // Cut across a circle instead of following the target's old footsteps.
+            if ((!hunting || d > 6) && move && los && w.Weapon == WeaponType.Melee && n.TypeId != EntityTypes.StrayDog &&
+                d > w.Range + t.Radius && Time - n.TrackingSince > .16)
+            {
+                float lead = Math.Min(.56f, d * .13f);
+                float x = t.X + n.LeadX * lead, z = t.Z + n.LeadZ * lead;
+                if (WalkLineClear(n, x, z) && SpaceAt(x,z) == n.Space)
+                {
+                    goalX = x; goalZ = z;
+                }
+            }
+            if (move && Steer(n, goalX, goalZ, out float sx, out float sz, out int doorX, out int doorZ))
             {
                 if (doorX != int.MinValue && Dist(n.X, n.Z, doorX + 0.5f, doorZ + 0.5f) < w.Range + 0.6f)
                 {
@@ -774,23 +1039,19 @@ public sealed partial class Instance
             }
             if (los)
             {
+                if (!hunting && buttons == 0) CombatFootwork(n,t,w,d,desired,ref mx,ref mz);
                 switch (w.Weapon)
                 {
                     case WeaponType.Melee:
-                        if (d <= w.Range + t.Radius + 0.15f) buttons |= PlayerInput.Primary;
-                        if (w.Tier > 1 && d > 2.5f && d < 6.5f && Time >= n.DashReadyAt && _rng.NextDouble() < 0.04)
-                        {
-                            buttons |= PlayerInput.Secondary;
-                            n.DashReadyAt = Time + 3 + _rng.NextDouble() * 2;
-                        }
+                        if (!hunting && !withdrawing && d <= w.Range + t.Radius) buttons |= PlayerInput.Primary;
                         break;
                     case WeaponType.Firearm:
                         aim += n.AimError;
-                        if (d <= w.Range * 0.95f) buttons |= PlayerInput.Primary;
+                        if (!withdrawing && d <= w.Range * 0.95f) buttons |= PlayerInput.Primary;
                         break;
                     case WeaponType.Orb:
                         aim += n.AimError * 0.5f;
-                        if (d <= w.Range * 0.95f)
+                        if (!withdrawing && d <= w.Range * 0.95f)
                         {
                             if (n.WantsCast)
                             {
@@ -816,17 +1077,30 @@ public sealed partial class Instance
         }
         else if (n.HasWander)
         {
-            if (Dist(n.X, n.Z, n.WanderX, n.WanderZ) < 0.4f || !Steer(n, n.WanderX, n.WanderZ, out float sx, out float sz, out _, out _))
+            if (Dist(n.X, n.Z, n.WanderX, n.WanderZ) < (n.UsingMachine ? .09f : n.DisplayX!=0 ? .16f : .4f) || !Steer(n, n.WanderX, n.WanderZ, out float sx, out float sz, out _, out _))
             {
-                n.HasWander = false;
+                if (EntityTypes.IsResident(n.TypeId)) EndErrand(n);
+                else n.HasWander = false;
             }
             else
             {
-                mx = sx * 0.55f;
-                mz = sz * 0.55f;
+                float pace = Time < n.FleeUntil ? 1f : EntityTypes.IsPeon(n.TypeId) ? .79f : .55f;
+                mx = sx * pace;
+                mz = sz * pace;
             }
         }
 
+        if (n.Body != null && (mx!=0 || mz!=0) && n.Def.MovementPattern==CombatMovement.Slither &&
+            (t==null || Dist(n,t)>6f) && n.PathIndex>=n.Path.Count)
+        {
+            float phase=(float)(Time%1000)*3.65f+n.Id;
+            float wave=.74f*MathF.Sin(phase);
+            float pace=(t==null ? 1.34f : .9f)+.095f*MathF.Sin(phase*2);
+            float sx=pace*(mx*MathF.Cos(wave)-mz*MathF.Sin(wave));
+            float sz=pace*(mz*MathF.Cos(wave)+mx*MathF.Sin(wave));
+            if (WalkLineClear(n,n.X+sx*.76f,n.Z+sz*.76f)) { mx=sx; mz=sz; }
+        }
+        if ((n.Body!=null || (n.TypeId==EntityTypes.PeonRunner && n.Spawn?.BuildingId>=0)) && buttons==0 && (mx!=0 || mz!=0)) aim=MathF.Atan2(mz,mx);
         PlayerInput input = default;
         input.MoveX = MathUtil.QuantizeAxis(mx);
         input.MoveZ = MathUtil.QuantizeAxis(mz);

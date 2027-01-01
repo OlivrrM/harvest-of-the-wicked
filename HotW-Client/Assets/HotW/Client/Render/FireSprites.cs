@@ -223,6 +223,20 @@ namespace HotW.Client
             }
         }
 
+        public static void Furnace(EffectBatch batch,Vector3 bed,float t,int phase,float size)
+        {
+            int frame=(Mathf.FloorToInt(t*_fps)+phase)%_frames;
+            float u=(frame%_cols)/(float)_cols,v=(_rows-1-frame/_cols)/(float)_rows;
+            Vector3 r=batch.CameraRight*(.44f*size);
+            Vector3 bottom=bed-batch.CameraUp*(_pivot*size),top=bottom+batch.CameraUp*size;
+            // The Maw material uses R/G as per-quad pixel counts.
+            // Keep the 96px source frame and sample at the ironwork's world density.
+            byte width=(byte)Mathf.Clamp(Mathf.RoundToInt(.88f*size*56f),1,96);
+            byte height=(byte)Mathf.Clamp(Mathf.RoundToInt(size*56f),1,96);
+            batch.QuadUv(bottom-r,top-r,top+r,bottom+r,u,v,u+1f/_cols,v+1f/_rows,
+                new Color32(width,height,0,255),EffectBatch.MawFire);
+        }
+
         void ScanFlames(float fx, float fz)
         {
             int tx = Mathf.FloorToInt(fx), tz = Mathf.FloorToInt(fz);
@@ -295,6 +309,15 @@ namespace HotW.Client
                     Glow g = new Glow();
                     g.N = WorldArt.PlaceDirection(p, gp.N);
                     g.P = WorldArt.PlacePoint(p, gp.P + gp.N * 0.08f);
+                    // The workshop stock obscures the front windows. Never draw
+                    // their camera-facing bloom through the boards.
+                    if (b == HousePlan.Workshop(_world.Buildings))
+                    {
+                        Vector3 local = WorldArt.TurnQuarter(g.P - new Vector3(b.DoorX+.5f,0,b.DoorZ+.5f),
+                            4-HouseStyle.Turns(b));
+                        if ((local.x < -.42f && local.z < .25f) ||
+                            (b.Style==HouseStyle.Ell && local.x>.45f && local.z<2f)) continue;
+                    }
                     g.Size = Mathf.Clamp(0.75f + gp.Reach * 2.4f, 0.85f, 2.6f) * p.Scale;
                     // Window light leans warm whatever the glass is painted.
                     g.Col = new Color(Mathf.Lerp(gp.Col.x, 1f, 0.35f), Mathf.Lerp(gp.Col.y, 0.62f, 0.35f), Mathf.Lerp(gp.Col.z, 0.3f, 0.35f));

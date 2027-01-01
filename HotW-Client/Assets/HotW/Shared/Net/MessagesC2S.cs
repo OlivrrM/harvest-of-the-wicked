@@ -72,8 +72,9 @@ namespace HotW.Shared
     public sealed class EnterWorldMsg : Message
     {
         public override byte Type { get { return C2S.EnterWorld; } }
-        public override void Write(PacketWriter w) { }
-        public override void Read(PacketReader r) { }
+        public bool DebugWicked;
+        public override void Write(PacketWriter w) { w.WriteByte((byte)(DebugWicked ? 1 : 0)); }
+        public override void Read(PacketReader r) { DebugWicked = r.ReadByte() != 0; }
     }
 
     public sealed class LeaveWorldMsg : Message
@@ -144,11 +145,12 @@ namespace HotW.Shared
     public sealed class DialogChoiceMsg : Message
     {
         public int NpcId;
-        public byte Option;
+        public byte Option, Target;
+        public int Revision;
 
         public override byte Type { get { return C2S.DialogChoice; } }
-        public override void Write(PacketWriter w) { w.WriteInt(NpcId); w.WriteByte(Option); }
-        public override void Read(PacketReader r) { NpcId = r.ReadInt(); Option = r.ReadByte(); }
+        public override void Write(PacketWriter w) { w.WriteInt(NpcId); w.WriteByte(Option); w.WriteInt(Revision); w.WriteByte(Target); }
+        public override void Read(PacketReader r) { NpcId = r.ReadInt(); Option = r.ReadByte(); Revision = r.ReadInt(); Target=r.ReadByte(); }
     }
 
     public sealed class LogoutMsg : Message
@@ -172,7 +174,7 @@ namespace HotW.Shared
         public override void Read(PacketReader r) { FromInstanceId = r.ReadInt(); ToInstanceId = r.ReadInt(); }
     }
 
-    /// <summary>Uses the equipped chain's ability (Space), aimed at a point in the world (the cursor).</summary>
+    /// <summary>Uses the equipped ability (Shift), aimed at a point in the world (the cursor).</summary>
     public sealed class UseAbilityMsg : Message
     {
         public float X;

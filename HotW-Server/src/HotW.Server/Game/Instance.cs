@@ -172,6 +172,7 @@ public sealed partial class Instance
         _npcs.Clear();
         _bags.Clear();
         _projectiles.Clear();
+        _blindVolleys.Clear();
         _tileHp.Clear();
         _regrow.Clear();
         _tileChanges.Clear();
@@ -188,7 +189,10 @@ public sealed partial class Instance
         }
 
         // Saved terrain edits and building damage only fit the world they were made in.
-        bool sameWorld = State.GeneratorVersion == signature;
+        bool houseUpgrade = WorldGenerator.SameOutdoors(State.GeneratorVersion, signature);
+        bool sameWorld = State.GeneratorVersion == signature || houseUpgrade;
+        if (restore && houseUpgrade)
+            State.Tiles.RemoveAll(t => t != null && t.Length > 0 && t[0] % Map.Width >= Layout.MainWidth);
         if (restore && !sameWorld && (State.Tiles.Count > 0 || State.Buildings.Count > 0))
         {
             Log.Warn($"Instance {Id}: the world generator changed since this realm was saved; terrain edits and building damage were reset.");
@@ -232,6 +236,15 @@ public sealed partial class Instance
         {
             Time = 0;
         }
+        ReserveMillStock();
+        BuildGrid();
+        if(Layout.Spawns.Any(a=>a.Category==SpawnCategory.StrayDog))
+        {
+            float x=Layout.PlayerSpawnX[FactionId.Wicked], z=Layout.PlayerSpawnZ[FactionId.Wicked];
+            if(FindStop(x-17,z,1,out float dx,out float dz))
+                Layout.Spawns.Add(new SpawnPoint{Index=Layout.Spawns.Count,Type=EntityTypes.StrayDog,Faction=FactionId.Pests,Category=SpawnCategory.StrayDog,X=dx,Z=dz});
+        }
+        if (_gp.WestWoodResidents) AddResidents();
         foreach (SpawnPoint sp in Layout.Spawns)
         {
             sp.EntityId = 0;
@@ -239,7 +252,7 @@ public sealed partial class Instance
             if (!IsEliminated(sp.Faction)) SpawnFromPoint(sp, free: true);
         }
         Log.Info($"Instance {Id} '{Name}' ready: seed {State.Seed}, age {Generation}, {Map.Width}x{Map.Height} tiles, " +
-                 $"{Layout.Buildings.Count} buildings, {_npcs.Count} NPCs{(_gp.FactionNpcs ? "" : " (faction people are off: Gameplay.FactionNpcs)")}{(_gp.Creatures != null && _gp.Creatures.Count > 0 ? "" : " (no enemy creatures: Gameplay.Creatures is empty)")} ({sw.ElapsedMilliseconds} ms)");
+                 $"{Layout.Buildings.Count} buildings, {_npcs.Count} NPCs{(_gp.FactionNpcs ? "" : " (guards, vendors and faction bosses off)")}{(_gp.Creatures != null && _gp.Creatures.Count > 0 ? "" : " (no enemy creatures: Gameplay.Creatures is empty)")} ({sw.ElapsedMilliseconds} ms)");
     }
 
     public void Save()
@@ -249,7 +262,9 @@ public sealed partial class Instance
         int n = Map.Width * Map.Height;
         for (int i = 0; i < n; i++)
         {
-            if (Map.Ground[i] != _baseGround[i] || Map.Block[i] != _baseBlock[i] || Map.Data[i] != _baseData[i])
+            // Derived installations are rebuilt after loading. Never save their collision as player edits.
+            if (Map.Block[i] is not (BlockType.Furnace or BlockType.Pole or BlockType.Snapped or BlockType.PawnBoard or BlockType.Atm or BlockType.Effigy or BlockType.Rejects) &&
+                (Map.Ground[i] != _baseGround[i] || Map.Block[i] != _baseBlock[i] || Map.Data[i] != _baseData[i]))
                 tiles.Add(new[] { i, Map.Ground[i], Map.Block[i], Map.Data[i] });
         }
         State.Tiles = tiles;
@@ -269,6 +284,8 @@ public sealed partial class Instance
         _tick++;
         Time += dt;
         TickPlayers(dt);
+        TickCubes(dt);
+        TickBlindVolleys();
         TickNpcs(dt);
         TickSwings(dt);
         TickProjectiles(dt);
@@ -396,11 +413,13 @@ public sealed partial class Instance
         SetTile(x, z, _baseGround[idx], _baseBlock[idx], _baseData[idx]);
     }
 
-    bool AnyEntityOnTile(int x, int z)
+    bool AnyEntityOnTile(int x, int z, byte placement = BlockType.None)
     {
         QueryNear(x + 0.5f, z + 0.5f, 2f, _query);
         foreach (ServerEntity e in _query)
-            if (e.Targetable && Collision.TouchesTile(e.X, e.Z, e.Radius, x, z)) return true;
+            if (e.Targetable && (placement is BlockType.LumberWall or BlockType.Door
+                ? Collision.BlocksTimberPlacement(Map,x,z,placement,e.X,e.Z,e.Radius)
+                : Collision.TouchesTile(e.X,e.Z,e.Radius,x,z))) return true;
         return false;
     }
 
@@ -492,8 +511,9 @@ public sealed partial class Instance
         float r2 = range * range;
         foreach (PlayerEntity p in Players)
         {
-            if (p == except || p.Space != space) continue;
-            float dx = p.X - x, dz = p.Z - z;
+            ServerEntity eye = (ServerEntity)p.Game?.Cube ?? p;
+            if (p == except || eye.Space != space) continue;
+            float dx = eye.X - x, dz = eye.Z - z;
             if (dx * dx + dz * dz <= r2) p.Session.Send(m);
         }
     }

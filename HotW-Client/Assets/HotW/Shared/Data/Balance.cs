@@ -5,23 +5,61 @@ namespace HotW.Shared
     /// <summary>Gameplay numbers shared by client prediction and the authoritative server.</summary>
     public static class Balance
     {
+        // Cost per rank, starting at rank zero. Repeat the final price for later ranks.
+        static readonly int[] TreeCosts = { 10, 15, 20, 30, 45, 60, 80, 100 };
+        public static int ForestrySteps { get { return TreeCosts.Length; } }
+        public static int ForestryToNext(int rank)
+        {
+            return TreeCosts[Math.Max(0, Math.Min(rank, TreeCosts.Length - 1))];
+        }
+
+        public static void TrainForestry(ref int rank, ref int xp, int reward)
+        {
+            xp += reward;
+            while (xp >= ForestryToNext(rank))
+            {
+                xp -= ForestryToNext(rank);
+                rank++;
+            }
+        }
+
+        public static int ForestryRequired(int tier) { return 0; /* Profession gates suspended. */ }
+
         // ---- Character
         public const int BaseHp = 50;
-        public const int HpPerLifeblood = 2;
+        public const int HpPerLifeblood = 1;
         public const long BaseXpToLevel = 100;
         public const int MaxLevel = 60;
         public const float PlayerSpeed = 4.6f;
         /// <summary>Wading through water (TileMap.Wading) halves everyone's speed, dashes included.</summary>
         public const float WadeSpeedMultiplier = 0.5f;
         public const float PlayerRadius = 0.3f;
-        /// <summary>Quickness: +0.5% movement speed per point (capped).</summary>
-        public const float SpeedPerQuickness = 0.005f;
+        /// <summary>Quickness: +1% movement speed per point (capped).</summary>
+        public const float SpeedPerQuickness = 0.01f;
         public const float MaxQuicknessBonus = 0.75f;
-        /// <summary>Hardiness: -0.5% incoming damage per point (capped).</summary>
-        public const float ReductionPerHardiness = 0.005f;
+        /// <summary>Hardiness reduces damage and knockback by 1% per point.</summary>
+        public const float ReductionPerHardiness = 0.01f;
         public const float MaxHardinessReduction = 0.8f;
 
         // ---- Combat
+        public const float LevelPulseRadius = 3.5f;
+        public const float LevelPulsePush = 12.5f;
+        public const float HitPushSpeed = 5.1f;
+        public const float FollowUpPush = 1.25f;
+        public const float SlowReductionPerQuickness = .01f;
+        public const float MaxSlowReduction = .8f;
+
+        public static float SlowTaken(int quickness)
+        {
+            return 1f - Math.Min(MaxSlowReduction, Math.Max(0,quickness) * SlowReductionPerQuickness);
+        }
+
+        public static float ProjectileSpeedFactor(int quickness)
+        {
+            return 1f - (1f - OrbSlowMultiplier) * SlowTaken(quickness);
+        }
+        public const float HitSlowDuration = 0.68f;
+        public const float HitSlowFraction = 0.56f;
         /// <summary>Every weapon's damage is multiplied by this: combat is meant to be tactical and unforgiving.</summary>
         public const float DamageScale = 1.75f;
         /// <summary>Holding right click with a firearm slows you down by 66.66%.</summary>
@@ -32,6 +70,24 @@ namespace HotW.Shared
         /// <summary>Orb left click: a weak bolt (5% of a cast) for slowing enemies and finishing off the nearly dead.</summary>
         public const float OrbBoltDamageFraction = 0.05f;
         public const float OrbSlowMultiplier = 0.55f;
+        // Neck first. Cut thresholds are independent of the health lost when
+        // shedding a section. They do not add HP to the creature.
+        public static readonly int[] LarvaCutPercent = { 55, 32, 19, 11, 6 };
+        static readonly int[] LarvaSectionPercent = { 38, 21, 12, 7, 3 };
+        public static int LarvaCutDamage(int hp, int index)
+        {
+            return Math.Max(1, (hp * LarvaCutPercent[index] + 50) / 100);
+        }
+        public static int LarvaSectionHp(int hp, int index)
+        {
+            return Math.Max(1, (hp * LarvaSectionPercent[index] + 50) / 100);
+        }
+        public const float LarvaCounterStep = 2.35f, LarvaCounterWindup = .54f;
+        public const float LarvaVolleyMin = 3.6f, LarvaVolleyMax = 4.4f;
+        public const float LarvaBracePerLink = .09f;
+
+        public const float SpitRange = 7.5f, SpitWindup = .35f, SpitFlight = .65f, SpitRadius = .60f;
+        public static int SpitDamage(int roll) { return Math.Max(1, (roll * 4 + 2) / 5); }
         public const float OrbSlowDuration = 1.6f;
         /// <summary>Releasing right click drains the cast bar this many times faster than it fills.</summary>
         public const float CastDrainMultiplier = 3f;
@@ -55,11 +111,13 @@ namespace HotW.Shared
         /// <summary>Finesse regenerates this much slower during the recovery after a dash.</summary>
         public const float FinesseRegenAfterDash = 0.2f;
 
-        // ---- Deadeye: aiming narrows the arc shots fly within
+        // ---- Precision: aiming narrows the arc shots fly within
         /// <summary>Seconds to lose all aim once right click is released.</summary>
         public const float FocusLossTime = 0.35f;
         /// <summary>Aiming while standing still narrows the arc this many times faster.</summary>
-        public const float StillFocusMultiplier = 2f;
+        public const float StillFocusMultiplier = 1.5f;
+        /// <summary>Walking leaves this fraction of the focusing range available.</summary>
+        public const float WalkingFocusLimit = 0.78f;
 
         // ---- Pistol whip and stuns
         public const float WhipCooldown = 0.75f;
@@ -69,14 +127,20 @@ namespace HotW.Shared
         /// <summary>Repeated stuns on one target are halved each time; the halving resets after this long without a stun.</summary>
         public const float StunResetSeconds = 15f;
 
-        // ---- Chain abilities (placeholders until designed)
-        public const int AbilityMinTier = 5;
+        // ---- Ability gear and passive chains
+        public const int PassiveMinTier = 3;
+        public const int ActiveAbilityTiers = 2;
         public const float AbilityRange = 10f;
-        public const float HealRadius = 6f;
-        public const float BlastRadius = 2.2f;
-        public const float HasteRadius = 6f;
-        public const float HasteMultiplier = 1.3f;
-        public const float HasteSeconds = 4f;
+        public const float ControlSeconds = 5f;
+        public const float BlindFlight = .48f;
+        public const float BlindSight = 3f;
+        public const float FearSpeed = 1.6f;
+        public static float VanishSeconds(int tier) { return tier >= 2 ? 5f : 4f; }
+        public static float DetectionRadius(int tier) { return tier >= 2 ? 1.25f : 1.5f; }
+        public static float FearRadius(int tier) { return tier >= 2 ? 5f : 4f; }
+        public static float BlindRadius(int tier) { return tier >= 2 ? 2.8f : 2.2f; }
+        public static int PassivePercent(int tier) { return 5 * tier; }
+        public static int ReapHeal(int tier) { return 2 * tier; }
 
         // ---- NPCs
         /// <summary>An NPC that is away from home and has not been hurt for this long gives up and runs back.</summary>
@@ -87,6 +151,45 @@ namespace HotW.Shared
         // ---- Regeneration
         public const float CombatRegenDelay = 5f;
         public const float RegenPerSecond = 1f;
+        public const double RegenPerRevitalization = 0.1;
+
+        public static double HealthRegen(int revitalization)
+        {
+            return RegenPerSecond + Math.Max(0, revitalization) * RegenPerRevitalization;
+        }
+
+        // Linear duration reduction with a one-tick minimum.
+        static float HastedTime(float seconds, int haste)
+        {
+            float fraction = Math.Max(0, 100 - Math.Max(0, haste)) / 100f;
+            return Math.Max(Protocol.TickDt, seconds * fraction);
+        }
+
+        public static float ReloadDuration(ItemDef gun, int haste)
+        {
+            return HastedTime(gun.ReloadTime, haste);
+        }
+
+        public static float ReloadMoveScale(int precision)
+        {
+            return Math.Min(1f, .4f + .01f * Math.Max(0, precision));
+        }
+
+        public static float AttackCooldown(ItemDef weapon, int haste)
+        {
+            return weapon.Weapon == WeaponType.Melee || weapon.Weapon == WeaponType.Orb
+                ? HastedTime(weapon.Cooldown, haste) : weapon.Cooldown;
+        }
+
+        public static float CastDuration(ItemDef orb, int haste)
+        {
+            return Math.Max(0.05f, HastedTime(orb.CastTime, haste));
+        }
+
+        public static int OrbBoltDamage(int damage)
+        {
+            return Math.Max(1, (int)Math.Round(damage * OrbBoltDamageFraction));
+        }
 
         public const float InteractRange = 2.5f;
 
@@ -98,7 +201,7 @@ namespace HotW.Shared
             return BaseXpToLevel << shift;
         }
 
-        /// <summary>Invocation / Finesse / Deadeye needed to wield a weapon of the given tier: (tier - 1) * 10.</summary>
+        /// <summary>Invocation / Finesse / Precision needed to wield a weapon of the given tier: (tier - 1) * 10.</summary>
         public static int StatRequiredForTier(int tier)
         {
             return Math.Max(0, (tier - 1) * 10);
@@ -126,11 +229,16 @@ namespace HotW.Shared
             return PlayerSpeed * (1f + Math.Min(MaxQuicknessBonus, SpeedPerQuickness * Math.Max(0, quickness)));
         }
 
+        public static float HardinessMultiplier(int hardiness)
+        {
+            return 1f - Math.Min(MaxHardinessReduction, ReductionPerHardiness * Math.Max(0, hardiness));
+        }
+
         /// <summary>Incoming damage after Hardiness (never below 1).</summary>
         public static int ApplyHardiness(int damage, int hardiness)
         {
             if (damage <= 0 || hardiness <= 0) return damage;
-            float keep = 1f - Math.Min(MaxHardinessReduction, ReductionPerHardiness * hardiness);
+            float keep = HardinessMultiplier(hardiness);
             return Math.Max(1, (int)Math.Round(damage * keep));
         }
 
@@ -161,8 +269,8 @@ namespace HotW.Shared
             }
         }
 
-        /// <summary>Narrowest arc in degrees after aiming fully. Deadeye above the gun's requirement narrows it further.</summary>
-        public static float GunMinArc(AmmoType gunClass, int deadeyeSurplus)
+        /// <summary>Narrowest arc in degrees after aiming fully. Precision above the gun's requirement narrows it further.</summary>
+        public static float GunMinArc(AmmoType gunClass, int precisionSurplus)
         {
             float a;
             switch (gunClass)
@@ -171,20 +279,20 @@ namespace HotW.Shared
                 case AmmoType.Heavy: a = 0.8f; break;
                 default: a = 3.5f; break;
             }
-            return a / (1f + 0.04f * Math.Max(0, deadeyeSurplus));
+            return a / (1f + 0.04f * Math.Max(0, precisionSurplus));
         }
 
-        /// <summary>Seconds of aiming (while moving) to narrow the arc fully. Standing still halves it.</summary>
-        public static float GunFocusTime(AmmoType gunClass, int deadeyeSurplus)
+        /// <summary>Base time for one unit of focus. Walking caps early. Standing still builds focus 50% faster.</summary>
+        public static float GunFocusTime(AmmoType gunClass, int precisionSurplus)
         {
             float t;
             switch (gunClass)
             {
-                case AmmoType.Light: t = 0.55f; break;
-                case AmmoType.Heavy: t = 2.0f; break;
-                default: t = 1.1f; break;
+                case AmmoType.Light: t = 2.1f; break;
+                case AmmoType.Heavy: t = 4.5f; break;
+                default: t = 3f; break;
             }
-            return t / (1f + 0.04f * Math.Max(0, deadeyeSurplus));
+            return t / (1f + 0.015f * Math.Max(0, precisionSurplus));
         }
 
         /// <summary>Aim lost (0..1) by firing a shot.</summary>
@@ -199,15 +307,15 @@ namespace HotW.Shared
         }
 
         /// <summary>Current arc in degrees for an aim amount between 0 (none) and 1 (fully aimed).</summary>
-        public static float GunArc(AmmoType gunClass, int deadeyeSurplus, float focus)
+        public static float GunArc(AmmoType gunClass, int precisionSurplus, float focus)
         {
-            float max = GunMaxArc(gunClass), min = GunMinArc(gunClass, deadeyeSurplus);
+            float max = GunMaxArc(gunClass), min = GunMinArc(gunClass, precisionSurplus);
             return max + (min - max) * MathUtil.Clamp01(focus);
         }
 
-        public static int DeadeyeSurplus(int deadeye, int tier)
+        public static int PrecisionSurplus(int precision, int tier)
         {
-            return Math.Max(0, deadeye - StatRequiredForTier(tier));
+            return Math.Max(0, precision - StatRequiredForTier(tier));
         }
 
         /// <summary>
@@ -272,22 +380,18 @@ namespace HotW.Shared
             return StunDuration / (1 << Math.Min(Math.Max(0, previousStuns), 10));
         }
 
-        // ---- chain abilities
+        // ---- gear abilities
 
         public static float AbilityCooldown(byte ability)
         {
             switch (ability)
             {
-                case ChainAbility.HealBurst: return 20f;
-                case ChainAbility.Blast: return 12f;
-                case ChainAbility.Haste: return 25f;
+                case GearAbility.Vanish: return 24f;
+                case GearAbility.Fear: return 30f;
+                case GearAbility.Blind: return 22f;
                 default: return 0f;
             }
         }
-
-        public static int HealAmount(int tier) { return 10 + 5 * tier; }
-
-        public static int BlastDamage(int tier) { return (int)Math.Round((12 + 6 * tier) * DamageScale); }
 
         // ---- looks
 
@@ -326,7 +430,7 @@ namespace HotW.Shared
             switch (t)
             {
                 case WeaponType.Melee: return "Finesse";
-                case WeaponType.Firearm: return "Deadeye";
+                case WeaponType.Firearm: return "Precision";
                 case WeaponType.Orb: return "Invocation";
                 default: return "-";
             }
@@ -355,9 +459,10 @@ namespace HotW.Shared
             }
         }
 
-        public static bool CanWield(ItemDef weapon, int stat)
+        public static bool CanWield(ItemDef weapon, int stat, int forestry)
         {
-            return weapon != null && weapon.IsWeapon && stat >= Balance.StatRequiredForTier(weapon.Tier);
+            return weapon != null && weapon.IsWeapon && stat >= Balance.StatRequiredForTier(weapon.Tier)
+                && (!weapon.IsTool || forestry >= Balance.ForestryRequired(weapon.Tier));
         }
     }
 }

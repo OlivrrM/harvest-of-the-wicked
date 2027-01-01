@@ -124,17 +124,16 @@ public sealed class GameplayConfig
     /// <summary>
     /// Spawn the playable factions' people: guards, riflemen, mystics, vendors and any faction boss. Off for now,
     /// until they have their own art; pests, the Hollow and supply caches are not affected, and an admin's /spawn
-    /// still works. While it is off no faction loses population to respawns.
+    /// still works. West Wood residents are configured separately.
     /// </summary>
     public bool FactionNpcs { get; set; } = false;
+    public bool WestWoodResidents { get; set; } = true;
 
     /// <summary>
-    /// The enemy creatures that may spawn: pests (by day, by night and under the full moon) and the Hollow's
-    /// creatures, each by its name or sprite key, for example "Thicket Rat" or "rat_b1". Empty for now, so no
-    /// enemies spawn at all; add each one here once it has its own art. Names that match nothing are logged at
-    /// start-up. An admin's /spawn still spawns any creature, listed or not.
+    /// Creatures that spawn naturally, by name or sprite key. An explicit empty
+    /// list disables them as well. An admin's /spawn still spawns any creature, listed or not.
     /// </summary>
-    public List<string> Creatures { get; set; } = new();
+    public List<string> Creatures { get; set; } = new() { "Stray Dog", "Maggot", "Rat", "Carrion Crow", "Washed Larvae" };
 
     public int FactionPopulationMax { get; set; } = 80;
     /// <summary>Seconds per point of population while the faction is under attack by players of other factions.</summary>

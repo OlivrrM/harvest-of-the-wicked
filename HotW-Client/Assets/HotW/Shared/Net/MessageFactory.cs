@@ -23,6 +23,7 @@ namespace HotW.Shared
                 case C2S.PlaceBlock: return new PlaceBlockMsg();
                 case C2S.Chat: return new ChatSendMsg();
                 case C2S.Ping: return new PingMsg();
+                case C2S.Cartridge: return new CartridgeMsg();
                 case C2S.DialogChoice: return new DialogChoiceMsg();
                 case C2S.Logout: return new LogoutMsg();
                 case C2S.TransferCharacter: return new TransferCharacterMsg();
@@ -58,6 +59,7 @@ namespace HotW.Shared
                 case S2C.Notice: return new NoticeMsg();
                 case S2C.Died: return new DiedMsg();
                 case S2C.Pong: return new PongMsg();
+                case S2C.Escape: return new EscapeMsg();
                 case S2C.Dialog: return new DialogMsg();
                 case S2C.Reputation: return new ReputationMsg();
                 case S2C.BuildingState: return new BuildingStateMsg();

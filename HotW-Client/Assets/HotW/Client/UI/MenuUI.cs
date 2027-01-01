@@ -22,8 +22,19 @@ namespace HotW.Client
             if (!string.IsNullOrEmpty(g.Settings.Password)) _pass = g.Settings.Password;
         }
 
+        DiedMsg _lastDeath;
+        float _fallenAt;
+
         public void Draw()
         {
+            if(_g.Screen==ClientScreen.Dead)
+            {
+                if(_lastDeath!=_g.Death) { _lastDeath=_g.Death; _fallenAt=Time.unscaledTime; }
+                float elapsed=Time.unscaledTime-_fallenAt;
+                bool clicked=HudUI.FallenScreen(_g.FallenFaction,_g.Death,elapsed);
+                if(elapsed>.25f && (clicked || Enter())) _g.JoinInstance(_g.CurrentInstanceId);
+                return;
+            }
             GUI.Label(new Rect(0, 24, UI.Width, 40), "Harvest of the Wicked", UI.Title);
             float w = 560f;
             Rect area = new Rect((UI.Width - w) * 0.5f, 80f, w, UI.Height - 120f);
@@ -34,7 +45,6 @@ namespace HotW.Client
                 case ClientScreen.Login: Login(area); break;
                 case ClientScreen.Instances: InstancesScreen(new Rect((UI.Width - 760f) * 0.5f, 80f, 760f, UI.Height - 120f)); break;
                 case ClientScreen.Roster: RosterScreen(new Rect((UI.Width - 760f) * 0.5f, 80f, 760f, UI.Height - 120f)); break;
-                case ClientScreen.Dead: Dead(area); break;
                 case ClientScreen.World: Connecting(area); break;
             }
             if (!string.IsNullOrEmpty(_g.Status))
@@ -69,7 +79,7 @@ namespace HotW.Client
             GUILayout.Label("Accounts belong to the server you connect to. The default port is " + Protocol.DefaultTcpPort +
                             " (" + Protocol.DefaultWebSocketPort + " for browsers).", UI.LabelSmall);
             GUILayout.Space(10);
-            if (GUILayout.Button("Connect", UI.Button, GUILayout.Height(36)) || Enter())
+            if (UI.MenuButton("Connect", GUILayout.Height(36)) || Enter())
             {
                 _g.Settings.Host = _host.Trim();
                 int p;
@@ -85,7 +95,7 @@ namespace HotW.Client
             GUILayout.BeginArea(new Rect(area.x, area.y, area.width, 120), UI.Box);
             GUILayout.Label("Please wait...", UI.LabelCenter);
             GUILayout.Space(10);
-            if (GUILayout.Button("Cancel", UI.Button)) _g.Disconnect();
+            if (UI.MenuButton("Cancel")) _g.Disconnect();
             GUILayout.EndArea();
         }
 
@@ -105,15 +115,15 @@ namespace HotW.Client
             GUILayout.EndHorizontal();
             GUILayout.Space(10);
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("Log in", UI.Button, GUILayout.Height(34)) || Enter()) _g.Login(_user.Trim(), _pass, false);
+            if (UI.MenuButton("Log in", GUILayout.Height(34)) || Enter()) _g.Login(_user.Trim(), _pass, false);
             GUI.enabled = _g.RegistrationOpen;
-            if (GUILayout.Button("Create account", UI.Button, GUILayout.Height(34))) _g.Login(_user.Trim(), _pass, true);
+            if (UI.MenuButton("Create account", GUILayout.Height(34))) _g.Login(_user.Trim(), _pass, true);
             GUI.enabled = true;
             GUILayout.EndHorizontal();
             GUILayout.Space(6);
             GUILayout.Label("Passwords are sent to the server as typed; don't reuse an important password on servers you don't trust.", UI.LabelSmall);
             GUILayout.Space(6);
-            if (GUILayout.Button("Disconnect", UI.Button)) _g.Disconnect();
+            if (UI.MenuButton("Disconnect")) _g.Disconnect();
             GUILayout.EndArea();
         }
 
@@ -135,8 +145,8 @@ namespace HotW.Client
             GUILayout.BeginHorizontal();
             GUILayout.Label("Choose a realm" + (string.IsNullOrEmpty(_g.Username) ? "" : "  -  " + _g.Username + (_g.IsAdmin ? " (admin)" : "")), UI.LabelBold);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Refresh", UI.Button, GUILayout.Width(90))) _g.RefreshInstances();
-            if (GUILayout.Button("Log out", UI.Button, GUILayout.Width(90))) _g.Logout();
+            if (UI.MenuButton("Refresh", GUILayout.Width(90))) _g.RefreshInstances();
+            if (UI.MenuButton("Log out", GUILayout.Width(90))) _g.Logout();
             GUILayout.EndHorizontal();
             GUILayout.Space(6);
             _scroll = GUILayout.BeginScrollView(_scroll);
@@ -147,7 +157,7 @@ namespace HotW.Client
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("<b>" + s.Name + "</b>   " + UI.Colored(s.Status ?? "", new Color(0.9f, 0.8f, 0.5f)), UI.Label);
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button(s.HasCharacter ? "Play" : "Join", UI.Button, GUILayout.Width(110), GUILayout.Height(30))) _g.JoinInstance(s.Id);
+                if (UI.MenuButton(s.HasCharacter ? "Play" : "Join", GUILayout.Width(110), GUILayout.Height(30))) _g.JoinInstance(s.Id);
                 GUILayout.EndHorizontal();
                 if (!string.IsNullOrEmpty(s.Description)) GUILayout.Label(s.Description, UI.LabelSmall);
                 GUILayout.Label("Day " + s.Day + "   Players online: " + s.PlayersOnline + "   Factions: " + FactionDots(s.AliveMask), UI.LabelSmall);
@@ -168,7 +178,7 @@ namespace HotW.Client
             GUILayout.BeginHorizontal();
             GUILayout.Label("<b>" + r.InstanceName + "</b>  -  your rotation", UI.Label);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Back", UI.Button, GUILayout.Width(90)))
+            if (UI.MenuButton("Back", GUILayout.Width(90)))
             {
                 _showTransfer = false;
                 _g.RefreshInstances();
@@ -204,18 +214,18 @@ namespace HotW.Client
             {
                 // Characters always carry the account's name.
                 string who = string.IsNullOrEmpty(_g.Username) ? "your character" : _g.Username;
-                if (GUILayout.Button("Create " + who + " of " + Factions.NameOf(r.ActiveFaction), UI.Button, GUILayout.Height(40)) || Enter())
+                if (UI.MenuButton("Create " + who + " of " + Factions.NameOf(r.ActiveFaction), GUILayout.Height(40)) || Enter())
                     _g.CreateCharacter();
             }
             else
             {
                 RosterSlot a = r.Slots[r.ActiveFaction];
-                if (GUILayout.Button("Enter the world as " + (a.Name ?? "?") + " (" + Factions.NameOf(r.ActiveFaction) + ")", UI.Button, GUILayout.Height(40)) || Enter())
+                if (UI.MenuButton("Enter the world as " + (a.Name ?? "?") + " (" + Factions.NameOf(r.ActiveFaction) + ")", GUILayout.Height(40)) || Enter())
                     _g.EnterWorld();
             }
 
             GUILayout.Space(8);
-            _showTransfer = GUILayout.Toggle(_showTransfer, " Bring a character here from another realm", GUI.skin.toggle);
+            _showTransfer = UI.MenuToggle(_showTransfer, " Bring a character here from another realm");
             if (_showTransfer)
             {
                 bool any = false;
@@ -224,28 +234,11 @@ namespace HotW.Client
                     InstanceSummary s = _g.Instances[i];
                     if (s.Id == r.InstanceId || !s.HasCharacter) continue;
                     any = true;
-                    if (GUILayout.Button("Bring " + s.ActiveName + " (" + Factions.NameOf(s.ActiveFaction) + ", level " + s.ActiveLevel + ") from " + s.Name, UI.Button))
+                    if (UI.MenuButton("Bring " + s.ActiveName + " (" + Factions.NameOf(s.ActiveFaction) + ", level " + s.ActiveLevel + ") from " + s.Name))
                         _g.Transfer(s.Id, r.InstanceId);
                 }
                 if (!any) GUILayout.Label("You have no living characters in other realms.", UI.LabelSmall);
             }
-            GUILayout.EndArea();
-        }
-
-        void Dead(Rect area)
-        {
-            GUILayout.BeginArea(new Rect(area.x, area.y + 40, area.width, 260), UI.Box);
-            GUILayout.Label(UI.Colored("<size=22><b>You have fallen</b></size>", new Color(0.9f, 0.3f, 0.25f)), UI.LabelCenter);
-            GUILayout.Space(10);
-            DiedMsg d = _g.Death;
-            if (d != null)
-            {
-                GUILayout.Label(d.Text, UI.LabelCenter);
-                GUILayout.Space(6);
-                GUILayout.Label("Next in your rotation: " + UI.Colored(Factions.NameOf(d.NextFaction), TilePalette.Faction(d.NextFaction)), UI.LabelCenter);
-            }
-            GUILayout.FlexibleSpace();
-            if (GUILayout.Button("Continue", UI.Button, GUILayout.Height(38)) || Enter()) _g.JoinInstance(_g.CurrentInstanceId);
             GUILayout.EndArea();
         }
     }

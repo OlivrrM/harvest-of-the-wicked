@@ -18,6 +18,13 @@ namespace HotW.EditorTools
     {
         public const string ScenePath = "Assets/HotW/Scenes/Main.unity";
 
+        // Unity 5.4's browser heap is fixed at launch. Leave room for terrain streaming
+        // and the first use of animation sheets after the world atlas has been packed.
+        internal static void ConfigureWebGLMemory()
+        {
+            PlayerSettings.SetPropertyInt("memorySize", 768, BuildTargetGroup.WebGL);
+        }
+
         /// <summary>Progress goes to Library/hotw-setup.log (and to the console when not in batch mode).</summary>
         internal static void Log(string msg)
         {
@@ -48,7 +55,7 @@ namespace HotW.EditorTools
             PlayerSettings.displayResolutionDialog = ResolutionDialogSetting.Disabled;
             PlayerSettings.apiCompatibilityLevel = ApiCompatibilityLevel.NET_2_0;
             PlayerSettings.Android.forceInternetPermission = true;
-            PlayerSettings.SetPropertyInt("memorySize", 256, BuildTargetGroup.WebGL);
+            ConfigureWebGLMemory();
 
             Log("player settings applied");
             AddInputAxes();

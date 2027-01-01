@@ -175,6 +175,7 @@ public sealed class CharacterService
         int lose = (int)Math.Ceiling(c.Level * Math.Clamp(_gp.DeathLevelLossFraction, 0f, 1f));
         c.Level = Math.Max(1, c.Level - lose);
         c.Xp = 0;
+        c.FuelRemainder = 0;
         for (int i = 0; i < c.ProfPoints.Length; i++)
         {
             c.ProfPoints[i] /= 2;
@@ -186,11 +187,10 @@ public sealed class CharacterService
         c.WakeInMedic = true;
         c.HasPosition = false;
         c.Hp = 0;
-        // Someone who lost everything starts over with the faction's starter kit.
         bool empty = c.Weapon == null;
         if (c.Inventory != null) foreach (ItemRecord it in c.Inventory) if (it != null) empty = false;
         if (c.Slots != null) foreach (ItemRecord it in c.Slots) if (it != null) empty = false;
-        if (empty) GiveStarterKit(c);
+        if (empty) GiveRevivalKit(c);
         c.CivState = CivilianState.Civilian;
         c.DisarmRemaining = 0;
     }
@@ -231,42 +231,56 @@ public sealed class CharacterService
         return null;
     }
 
-    /// <summary>
-    /// Every character starts with one bag (four slots) and a faction kit, already equipped:
-    ///   The Wicked: tier 1 melee weapon and tier 1 armour.
-    ///   Ashborn: tier 1 orb and tier 1 orb hat.
-    ///   Frostbound, Mirefolk, Dunewalkers: placeholders until their kits are decided.
-    /// </summary>
+    /// <summary>Equip the faction's workshop selections at creation and on empty Wicked revivals.</summary>
     public static void GiveStarterKit(CharacterRecord c)
+    {
+        PrepareKit(c);
+        foreach (ItemDef item in Items.All)
+            if (item.StarterOnly && !item.NpcOnly && (item.StarterFactions & (1 << c.Faction)) != 0)
+                EquipKitItem(c, item);
+    }
+
+    // Other factions still use the legacy fallback until their retail kits are designed.
+    static void GiveRevivalKit(CharacterRecord c)
+    {
+        if (c.Faction == FactionId.Wicked) { GiveStarterKit(c); return; }
+        PrepareKit(c);
+        byte ability = c.Faction switch
+        {
+            FactionId.Ashborn => GearAbility.Fear,
+            FactionId.Frostbound => GearAbility.Blind,
+            _ => GearAbility.Vanish
+        };
+        ushort weapon = c.Faction switch
+        {
+            FactionId.Ashborn or FactionId.Mirefolk => Items.CrackedOrb,
+            _ => Items.OldRevolver
+        };
+        void Restore(ushort id)
+        {
+            ItemDef item = Items.Get(id);
+            if (!item.StarterOnly) EquipKitItem(c, item);
+        }
+        Restore(weapon);
+        Restore(Items.AbilityId(ability, 1));
+        if (c.Faction is not (FactionId.Ashborn or FactionId.Frostbound)) Restore(Items.ArmourId(1));
+    }
+
+    static void PrepareKit(CharacterRecord c)
     {
         c.Weapon = null;
         c.Inventory = null;
         c.Slots = new ItemRecord[InventoryLayout.Total];
         c.Slots[InventoryLayout.Bag1] = new ItemRecord { Id = Items.Bag, Count = 1 };
-        ItemRecord revolver = new() { Id = Items.OldRevolver, Count = 1, Ammo = (ushort)Items.Get(Items.OldRevolver).AmmoCapacity };
-        switch (c.Faction)
-        {
-            case FactionId.Wicked:
-                c.Slots[InventoryLayout.Weapon] = new ItemRecord { Id = Items.RustedBlade, Count = 1 };
-                c.Slots[InventoryLayout.Armour] = new ItemRecord { Id = Items.ArmourId(1), Count = 1 };
-                break;
-            case FactionId.Ashborn:
-                c.Slots[InventoryLayout.Weapon] = new ItemRecord { Id = Items.CrackedOrb, Count = 1 };
-                c.Slots[InventoryLayout.Hat] = new ItemRecord { Id = Items.HatId(WeaponType.Orb, 1), Count = 1 };
-                break;
-            case FactionId.Frostbound:
-                c.Slots[InventoryLayout.Weapon] = revolver;
-                c.Slots[InventoryLayout.Hat] = new ItemRecord { Id = Items.HatId(WeaponType.Firearm, 1), Count = 1 };
-                break;
-            case FactionId.Mirefolk:
-                c.Slots[InventoryLayout.Weapon] = new ItemRecord { Id = Items.CrackedOrb, Count = 1 };
-                c.Slots[InventoryLayout.Armour] = new ItemRecord { Id = Items.ArmourId(1), Count = 1 };
-                break;
-            default:
-                c.Slots[InventoryLayout.Weapon] = revolver;
-                c.Slots[InventoryLayout.Armour] = new ItemRecord { Id = Items.ArmourId(1), Count = 1 };
-                break;
-        }
         c.CivState = CivilianState.Civilian;
+    }
+
+    static void EquipKitItem(CharacterRecord c, ItemDef item)
+    {
+        int slot = InventoryLayout.EquipSlotFor(item);
+        c.Slots[slot] = new ItemRecord { Id = item.Id, Count = 1 };
+        if (item.Weapon != WeaponType.Firearm) return;
+        c.Slots[slot].Ammo = (ushort)item.AmmoCapacity;
+        c.Slots[InventoryLayout.FirstItem] = new ItemRecord { Id = Items.AmmoItemFor(item.Ammo), Count = 30 };
     }
 }

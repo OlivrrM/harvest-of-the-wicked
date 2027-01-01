@@ -9,7 +9,7 @@ namespace HotW.Client
     /// <summary>
     /// Keeps the meshes of every loaded chunk up to date. Dirty chunks are rebuilt nearest first, within a small
     /// time budget per frame so streaming in a new area never causes a hitch. Chunks further than the render
-    /// distance from the focus are hidden (they stay loaded and up to date, ready for when the player returns).
+    /// distance are hidden. WebGL keeps their tiles but releases their meshes until they come back into range.
     /// A chunk is usually one mesh; one full of detailed world models is split over several. Its props' contact
     /// shadows are one more mesh, drawn over the ground with their own material.
     /// </summary>
@@ -100,6 +100,10 @@ namespace HotW.Client
             {
                 int index = _order[k];
                 _world.DirtyChunks.Remove(index);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // A streamed neighbour or tile edit can dirty an off-screen chunk.
+                if (!Visible(index)) continue;
+#endif
                 Rebuild(index);
                 if (_watch.Elapsed.TotalMilliseconds > budgetMs) break;
             }
@@ -115,10 +119,28 @@ namespace HotW.Client
             for (int i = 0; i < _views.Length; i++)
             {
                 ChunkView v = _views[i];
+#if UNITY_WEBGL && !UNITY_EDITOR
+                // Only run on a chunk crossing. Rebuild from the existing tile cache
+                // even if the server has already sent this chunk on an earlier visit.
+                if (v == null)
+                {
+                    if (Visible(i)) _world.MarkChunkDirty(i % _world.Map.ChunksX, i / _world.Map.ChunksX);
+                    continue;
+                }
+                if (!Visible(i))
+                {
+                    v.Root.SetActive(false);
+                    DestroyMeshes(v);
+                    UnityEngine.Object.Destroy(v.Root);
+                    Vertices -= v.Vertices;
+                    _views[i] = null;
+                }
+#else
                 if (v == null) continue;
                 bool visible = Visible(i);
                 for (int p = 0; p < v.Renderers.Count; p++) v.Renderers[p].enabled = visible;
                 if (v.ShadowRenderer != null) v.ShadowRenderer.enabled = visible;
+#endif
             }
         }
 
@@ -194,13 +216,18 @@ namespace HotW.Client
             view.Renderers.Add(mr);
         }
 
+        static void DestroyMeshes(ChunkView view)
+        {
+            for (int p = 0; p < view.Filters.Count; p++) UnityEngine.Object.Destroy(view.Filters[p].sharedMesh);
+            if (view.Shadows != null) UnityEngine.Object.Destroy(view.Shadows.sharedMesh);
+        }
+
         public void Dispose()
         {
             for (int i = 0; i < _views.Length; i++)
             {
                 if (_views[i] == null) continue;
-                for (int p = 0; p < _views[i].Filters.Count; p++) UnityEngine.Object.Destroy(_views[i].Filters[p].sharedMesh);
-                if (_views[i].Shadows != null) UnityEngine.Object.Destroy(_views[i].Shadows.sharedMesh);
+                DestroyMeshes(_views[i]);
             }
             if (_root != null) UnityEngine.Object.Destroy(_root.gameObject);
         }

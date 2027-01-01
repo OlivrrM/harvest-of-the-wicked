@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Item quality · Harvest of the Wicked</title>
+<style>
+@font-face{font-family:PT;src:url('/type/regular.ttf')}@font-face{font-family:PT;font-weight:bold;src:url('/type/bold.ttf')}
+*{box-sizing:border-box}body{background:radial-gradient(ellipse at 50% 30%,#28191a,#100e10 75%);min-height:100vh;margin:0;color:#f7e8d3;font:17px/1.45 PT,Georgia,serif}
+main{width:min(940px,94%);margin:auto;padding:7vh 0}
+small,legend,.cap{font:bold 12px/1.6 system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;color:#cca26e}
+h1{font-size:clamp(30px,5vw,48px);margin:4px 0;color:#efdaae}p{margin:0 0 26px;color:#c6b9ab}
+.controls{display:flex;gap:14px;flex-wrap:wrap;padding:18px 0;border-block:1px solid #49372e;align-items:end}
+label{display:grid;gap:7px}.item{flex:1;min-width:180px}input,button,select{background:#161217;border:1px solid #74543a;padding:6px 10px;color:inherit;font:inherit;min-width:0;height:43px}
+button,input[type=color]{cursor:pointer}input[type=color]{width:70px;padding:3px}button:hover{background:#392521;border-color:#e3bf86}
+#hex{width:122px;font:17px monospace}#hex:invalid{border-color:#d35a4b}button{color:#ebc795}
+aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(330px,100%),1fr));gap:22px;margin:34px 0 18px}
+article{padding:24px 6%;background:repeating-linear-gradient(117deg,#1e131516 0 1px,transparent 1px 4px),radial-gradient(at 60% 20%,#441d1c,#211416 55%,#151215);border:1px solid #4c332c}
+.card{margin:12px auto 9px;background:#110e10;color:#f7e8d3;border:1px solid var(--rim,#796047);outline:1px solid #473528;outline-offset:-4px;padding:15px;box-shadow:4px 5px 0 #0009;font:17px/1.37 PT,Georgia,serif}
+header{display:grid;grid-template-columns:56px 1fr;align-items:center;gap:12px}
+strong{color:var(--title,#e3bf86);font-size:20px;text-shadow:1px 2px 0 black;overflow-wrap:anywhere}
+.icon{position:relative;border:2px solid var(--icon,#796047);background:black;height:56px;box-shadow:0 0 0 1px #36251b}
+img{width:100%;height:100%;image-rendering:pixelated;object-fit:contain}.tier{position:absolute;top:1px;left:2px;font:bold 13px PT,Georgia;color:#fff2bf;text-shadow:1px 1px black,-1px -1px black,1px -1px black,-1px 1px black}
+.kind{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:15px;color:#b5a99a}.kind span{color:#f7e8d3}
+.line{border-top:1px solid #473528;margin-top:9px;padding-top:8px;white-space:pre-line}.action{color:#9bccf7;border-color:#2c4157}.note{color:#c8ae93;font-style:italic}
+output{color:#e3bf86}footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+</style></head>
+<body><main>
+<small>Harvest of the Wicked &nbsp; / &nbsp; Item designer</small>
+<h1>Item quality preview</h1>
+<p>Compare a new title colour against the original gold. The frame and icon pick up a little of the tint.</p>
+<div class="controls">
+<label class="item"><span class="cap">Item</span><select id="items" aria-label="Item"></select></label>
+<label><span class="cap">Colour</span><input id="picker" type="color" value="#e3bf86"></label>
+<label><span class="cap">Hex</span><input id="hex" pattern="#?[0-9a-fA-F]{6}" maxlength="7" value="#E3BF86"></label>
+<button id="reset">Reset</button><button id="copy">Copy hex</button>
+</div>
+<aside><article><small>Standard · #E3BF86</small><div class="card" id="standard"></div></article>
+<article><small id="swatch">Preview</small><div class="card" id="preview"></div></article></aside>
+<footer><p>Preview only. Equipment tiers and saved designs stay unchanged.</p><output id="status" aria-live="polite"></output></footer>
+</main><script src="quality.js"></script></body></html>

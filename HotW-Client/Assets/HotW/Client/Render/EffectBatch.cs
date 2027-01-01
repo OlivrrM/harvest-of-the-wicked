@@ -13,7 +13,13 @@ namespace HotW.Client
         public const int CellSolid = 0, CellGlow = 1, CellRing = 2, CellDot = 3;
         public const int Alpha = 0, Additive = 1, Unmasked = 2;
         /// <summary>Flame sprite sheets and the soft halo (see FireSprites); drawn with QuadUv.</summary>
-        public const int FlameBrazier = 3, FlameCampfire = 4, Bloom = 5;
+        public const int FlameBrazier = 3, FlameCampfire = 4, Bloom = 5, Television = 6, Combat = 7, WildMelee = 8;
+        public const int Surface = 9, Debris = 10, Sparks = 11, Inferno = 12, Orb = 13, Ooze = 14, MeleeTell = 15, LevelLight = 16, MawSoot = 17, MawFire = 18;
+        // splatter.png reserves the last row for small marks where debris lands.
+        public const int DeathPatterns = 12, LandingPatterns = 4;
+        // particles.png retains its existing airborne sprite indices.
+        public const int Blood = 3, Muscle = 4, Gut = 5, Flesh = 6, Mist = 7,
+            Smoke = 8, Chip = 9, Spark = 10, Wisp = 11, Flash = 12, Energy = 13, Wake = 14, Fire = 15;
         const int MaxVertices = 60000;
 
         sealed class Layer
@@ -26,7 +32,7 @@ namespace HotW.Client
             public Material Mat;
         }
 
-        readonly Layer[] _layers = new Layer[6];
+        readonly Layer[] _layers = new Layer[MawFire + 1];
         Vector3 _right = Vector3.right, _up = Vector3.up, _forward = Vector3.forward;
         public int Quads;
         public Vector3 CameraRight { get { return _right; } }
@@ -34,7 +40,14 @@ namespace HotW.Client
 
         public EffectBatch()
         {
-            Material[] mats = { HotWMaterials.Effect, HotWMaterials.EffectAdd, HotWMaterials.EffectFire, HotWMaterials.FlameBrazier, HotWMaterials.FlameCampfire, HotWMaterials.Bloom };
+            Material[] mats = { HotWMaterials.Effect, HotWMaterials.EffectAdd, HotWMaterials.EffectFire, HotWMaterials.FlameBrazier, HotWMaterials.FlameCampfire, HotWMaterials.Bloom, StaticMaterial(),
+                CombatMaterial("combat"), CombatMaterial("wild_melee"),
+                CombatMaterial("splatter"), CombatMaterial("particles"),
+                CombatMaterial("particles", HotWMaterials.EffectAdd), CombatMaterial("particles", HotWMaterials.EffectFire),
+                CombatMaterial("orb", HotWMaterials.EffectAdd), CombatMaterial("ooze"), CombatMaterial("melee_tell"),
+                CombatMaterial("level_light", HotWMaterials.EffectAdd), CombatMaterial("maw_soot"), MawFlameMaterial() };
+            mats[Surface].renderQueue = 2999;
+            mats[Surface].SetFloat("_Lit", .85f);
             for (int i = 0; i < _layers.Length; i++)
             {
                 Layer l = new Layer();
@@ -44,6 +57,113 @@ namespace HotW.Client
                 l.Mat = mats[i];
                 _layers[i] = l;
             }
+        }
+
+        static Material MawFlameMaterial()
+        {
+            if (HotWMaterials.FlameCampfire == null) return null;
+            Material flame = new Material(HotWMaterials.FlameCampfire);
+            flame.EnableKeyword("HOTW_MAW");
+            return flame;
+        }
+
+        static Material CombatMaterial(string name, Material basis = null)
+        {
+            Material m = new Material(basis ?? HotWMaterials.Effect);
+            m.mainTexture = Resources.Load<Texture2D>("HotW/Effects/" + name);
+            return m;
+        }
+
+        public void Stamp(Vector3 p, Vector3 right, Vector3 up, int tile, Color32 tint, int layer)
+        {
+            float u = (tile % 4) * .25f, v = .75f - (tile / 4) * .25f;
+            QuadUv(p-right-up, p-right+up, p+right+up, p+right-up, u, v, u+.25f, v+.25f, tint, layer);
+        }
+
+        public void Fleck(Vector3 p, float size, float angle, int tile, Color32 tint, int layer)
+        {
+            float x = Mathf.Cos(angle) * size * .5f, y = Mathf.Sin(angle) * size * .5f;
+            Stamp(p, _right*x + _up*y, _up*x - _right*y, tile, tint, layer);
+        }
+
+        // Shared by straight orbs and lobbed ooze. Direction follows the recent
+        // flight path, so the wake stays behind a shot as it starts descending.
+        public void EnergyShot(Vector3 p, Vector3 direction, float size, float age, Color32 glow, Color32 core, bool charged)
+        {
+            Streak(p-direction*size*1.4f,p,size*.65f,CellGlow,new Color32(29,7,14,218),Alpha);
+            OrbWake(p,direction,size,age,glow);
+            Billboard(p,size*1.6f,CellGlow,glow,Additive);
+            if (charged) ChargedCore(p,size*1.42f,Mathf.FloorToInt(age*15f),core);
+            else Fleck(p,size*1.42f,Time.time*6,Energy,core,Sparks);
+        }
+
+        // The top four plates stay aligned with the screen. The lower four follow the burst.
+        public void LevelFlare(Vector3 p, int plate, float width, float height, Color32 tint)
+        {
+            LevelPlate(p,plate,_right*(width*.5f),_up*(height*.5f),tint);
+        }
+
+        public void LevelPlate(Vector3 p,int plate,Vector3 x,Vector3 y,Color32 tint)
+        {
+            float u=(plate & 1)*.5f, v=.75f-(plate/2)*.25f;
+            QuadUv(p-x-y,p-x+y,p+x+y,p+x-y,u,v,u+.5f,v+.25f,tint,LevelLight);
+        }
+
+        // The top half of orb.png holds the four phases of the charged core.
+        // Keep the pixel grid upright while the energy inside it turns.
+        public void ChargedCore(Vector3 p, float size, int frame, Color32 tint)
+        {
+            float u = (frame & 3)*.25f;
+            Vector3 x = _right*(size*.5f), y = _up*(size*.5f);
+            QuadUv(p-x-y,p-x+y,p+x+y,p+x-y,u,.5f,u+.25f,1f,tint,Orb);
+        }
+
+        // Project flight onto the camera plane so even a shot aimed straight up
+        // the screen keeps a broad, readable wake. Both tips meet at the core.
+        public void OrbWake(Vector3 p, Vector3 direction, float size, float age, Color32 tint)
+        {
+            Vector3 along = direction - _forward*Vector3.Dot(direction,_forward);
+            Vector3 side = Vector3.Cross(_forward,along).normalized;
+            float length = size*Mathf.Min(1.72f,age*15f);
+            if (length <= 0) return;
+            float mix = .5f+.5f*Mathf.Sin(age*16f);
+            for (int k=0;k<2;k++)
+            {
+                float u = k*.5f, weight = k==0 ? mix : 1f-mix;
+                Vector3 start = p - along*(length*(.94f+.06f*weight));
+                Vector3 width = side*(size*.59f);
+                Color32 c = tint;
+                c.a = (byte)(tint.a*(.16f+.83f*weight));
+                QuadUv(start-width,start+width,p+width,p-width,u,0f,u+.5f,.5f,c,Orb);
+            }
+        }
+
+        // Travelling light in the lower left of the atlas. The bright end always points at the tip.
+        public void Tracer(Vector3 tail, Vector3 tip, Vector3 side, Color32 color)
+        {
+            QuadUv(tail - side, tail + side, tip + side, tip - side,
+                0, .125f, .25f, .25f, color, Combat);
+        }
+
+        // Sixteen fields of point-sampled CRT snow. One quad covers just the glass.
+        static Material StaticMaterial()
+        {
+            Texture2D tex = new Texture2D(96, 64, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            Color32[] pixels = new Color32[96 * 64];
+            System.Random rng = new System.Random(37);
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 96; x++)
+                {
+                    int frame = y / 16 * 4 + x / 24;
+                    int v = rng.Next(22, 160) + (y % 2) * 16 + (y % 16 == frame ? 42 : 0);
+                    pixels[y * 96 + x] = new Color32((byte)(v * .77f), (byte)(v * .93f), (byte)v, 180);
+                }
+            tex.SetPixels32(pixels);
+            tex.Apply(false, true);
+            Material mat = new Material(HotWMaterials.Effect);
+            mat.mainTexture = tex;
+            return mat;
         }
 
         public void Begin(Camera cam)
@@ -224,6 +344,9 @@ namespace HotW.Client
 
         public void Dispose()
         {
+            Object.Destroy(_layers[Television].Mat.mainTexture);
+            Object.Destroy(_layers[Television].Mat);
+            for (int i = Combat; i < _layers.Length; i++) Object.Destroy(_layers[i].Mat);
             for (int i = 0; i < _layers.Length; i++)
                 if (_layers[i].Mesh != null) Object.Destroy(_layers[i].Mesh);
         }

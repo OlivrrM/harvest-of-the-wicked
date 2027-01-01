@@ -36,6 +36,8 @@ namespace HotW.Client
     /// </summary>
     public sealed class ClientEntity
     {
+        public LarvaPose Body;
+        public float NextDrip;
         const int BufferSize = 16;
 
         public int Id;
@@ -49,9 +51,16 @@ namespace HotW.Client
         public byte Flags;
         public bool IsLocal;
         /// <summary>Players: worn armour and hat item ids (0 = none), for the clothing hue and the hat sprite.</summary>
-        public ushort Armour, Hat;
+        public ushort Armour, Hat, WeaponId;
         /// <summary>Time.time until which the entity shows as stunned.</summary>
-        public float StunnedUntil;
+        public float StunnedUntil, VanishedUntil, FearedUntil, BlindedUntil;
+        public float ReloadStart, ReloadDuration;
+        public EntityActionMsg Warning;
+        // A bite or rake lands part-way through its release animation.
+        public EntityActionMsg MeleeMark;
+        public float WarningStart;
+        public bool WarningSound;
+        public float NextHurtSound;
         /// <summary>Whether the entity is stunned right now (refreshed every frame by the world view).</summary>
         public bool Stunned;
 
@@ -59,8 +68,12 @@ namespace HotW.Client
         public float X, Z, Facing;
         public byte Anim;
         public float HpFraction = 1f;
+        public float HpBeforeHit;
+        public float LevelAt = -100f;
         /// <summary>Distance walked, drives the walk animation.</summary>
         public float Walked;
+        public float LastFootDistance, NextFootAt;
+        public bool FootReady, WetFeet;
 
         // Last action (swing, shot...) for animation and effects.
         public byte LastAction;
@@ -68,8 +81,14 @@ namespace HotW.Client
         public float ActionAngle;
         public float ActionParam;
         public double LastHitTime = -100.0;
+        // Local visual phase written by WickedMotion. Zero outside the cuff glance.
+        public float GlanceProgress;
 
         // When each kind of attack last happened (drives the two-sprite attack animations).
+        public bool Backhand, ReturnReady, Chopping;
+        public double BillHitAt = -200;
+        public double FeedAt = -100.0, TidyAt = -100.0;
+        public int StockGesture = -1;
         public double ShotAt = -100.0, SwingAt = -100.0, BoltAt = -100.0, ReleaseAt = -100.0, DashAt = -100.0, WhipAt = -100.0;
         /// <summary>Cooldown of the entity's weapon (exact for NPCs and the local player, estimated for others).</summary>
         public float Cooldown = 0.5f;
@@ -86,11 +105,15 @@ namespace HotW.Client
             switch (action)
             {
                 case EntityActionType.Fire: ShotAt = time; break;
-                case EntityActionType.MeleeSwing: SwingAt = time; break;
+                case EntityActionType.MeleeSwing:
+                case EntityActionType.Backhand:
+                    SwingAt = time;
+                    Backhand = action == EntityActionType.Backhand;
+                    break;
                 case EntityActionType.PistolWhip: WhipAt = time; break;
                 case EntityActionType.OrbBolt: BoltAt = time; break;
                 case EntityActionType.CastRelease: ReleaseAt = time; break;
-                case EntityActionType.DashStart: DashAt = time; break;
+                case EntityActionType.DashStart: DashAt = time; SwingAt = -100; break;
             }
         }
 
@@ -105,6 +128,7 @@ namespace HotW.Client
         bool _sampled;
 
         public bool IsPlayer { get { return TypeId == EntityTypes.Player; } }
+        public bool IsWickedPlayer { get { return IsPlayer && Faction == FactionId.Wicked; } }
         public bool IsBoss { get { return (Flags & SpawnFlags.Boss) != 0; } }
         public bool IsInteractable { get { return (Flags & SpawnFlags.Interactable) != 0; } }
         public bool IsLootBag { get { return Def != null && Def.Kind == EntityKind.LootBag; } }
@@ -378,7 +402,7 @@ namespace HotW.Client
             if (Inventory == null || Inventory.Weapon.IsEmpty) return null;
             ItemDef w = Items.Get(Inventory.Weapon.Id);
             if (w == null || !w.IsWeapon) return null;
-            if (Stats != null && !CharacterMath.CanWield(w, Stats.StatFor(w.Weapon))) return null;
+            if (Stats != null && !CharacterMath.CanWield(w, Stats.StatFor(w.Weapon), Stats.Forestry)) return null;
             return w;
         }
 

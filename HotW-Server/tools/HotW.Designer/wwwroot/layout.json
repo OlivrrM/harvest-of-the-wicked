@@ -1,0 +1,28 @@
+{
+  "enemy": {
+    "Identity": ["Name","Kind","Level","Faction","ResidentVariant","Role","RequiredRep","RetaliateOnly"],
+    "Combat": ["MaxHp","Weapon","Special","CastPreference","Radius","Invulnerable"],
+    "Special damage": ["LungeDamage","ShoveDamage","ThrowDamage","VolleyDamage","PulseDamage","ToxicSpitDamage"],
+    "Damage limits": ["LungeDamageTo","ShoveDamageTo","ThrowDamageTo","VolleyDamageTo","PulseDamageTo","ToxicSpitDamageTo"],
+    "Movement": ["MovementPattern","Speed","Sight","Leash","Static"],
+    "Rewards": ["Xp","LootTable","Drops"],
+    "Appearance": ["ArtTemplate","SpriteKey","SpriteScale","Tint"],
+    "Habitat": ["Biome","NightOnly","FullMoonOnly"],
+    "Ranges": ["LevelTo","XpTo","MaxHpTo","SpeedTo","SightTo","LeashTo","CastPreferenceTo","RadiusTo","SpriteScaleTo"],
+    "Internal": ["PestSlot","FactionVariant","Color"]
+  },
+  "table": {
+    "Identity": ["Name","WorldCaches"],
+    "Contents": ["Drops"]
+  },
+  "item": {
+    "Identity": ["Name","Tier","Quality","QualityColor","StarterFactions","Description","Handling","Color","MaxStack","FuelPower","PawnCents","NpcOnly"],
+    "Weapon": ["Motion","Style","IsTool","DamageMin","DamageMax","Range","Cooldown"],
+    "Firearm": ["Ammo","AmmoCapacity","ReloadTime","Ricochet"],
+    "Projectiles": ["ProjectileSpeed","ProjectileRadius","CastTime","BigProjectileSpeed","BigProjectileRadius"],
+    "Equipment": ["Ability","Passive","IsBelt","PlacesBlock"],
+    "Stat bonuses": ["Stats"],
+    "Loot": ["NoRandomLoot"],
+    "Internal": ["UniqueFrom","Category","Weapon","HatType","ContainerSlots","ArtKey","ProjectileKind","BigProjectileKind"]
+  }
+}

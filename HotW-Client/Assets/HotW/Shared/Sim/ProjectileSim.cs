@@ -212,14 +212,13 @@ namespace HotW.Shared
         static bool FullShot(TileMap map, int tx, int tz)
         {
             if (!map.BlocksProjectiles(tx, tz)) return false;
-            float ox, oz, hx, hz;
-            map.ShotBox(tx, tz, out ox, out oz, out hx, out hz);
-            return hx >= 0.5f && hz >= 0.5f;
+            TileMap.Box box=map.HitShape(tx,tz,true).First;
+            return box.Left<=tx && box.Right>=tx+1 && box.Bottom<=tz && box.Top>=tz+1;
         }
 
         /// <summary>
         /// Whether the ray, having entered tile (tx, tz) at tEnter through the face with normal (enx, enz), hits
-        /// the tile's hitbox: the whole tile, or the smaller box of a thin prop (TileMap.ShotBox).
+        /// the tile's hitbox: the whole tile, or all parts of a thin prop.
         /// </summary>
         static bool HitTile(TileMap map, int tx, int tz, float x, float z, float dx, float dz, float tEnter,
             int enx, int enz, float maxDist, out float t, out int nx, out int nz)
@@ -228,19 +227,27 @@ namespace HotW.Shared
             nx = 0;
             nz = 0;
             if (!map.BlocksProjectiles(tx, tz)) return false;
-            float ox, oz, hx, hz;
-            map.ShotBox(tx, tz, out ox, out oz, out hx, out hz);
-            if (hx >= 0.5f && hz >= 0.5f)
+            TileMap.Shape shape=map.HitShape(tx,tz,true);
+            bool hit=false;
+            for(int i=0;i<shape.Count;i++)
             {
-                t = tEnter; nx = enx; nz = enz;
-                return true;
+                TileMap.Box b=shape[i];
+                if(b.Left<=tx && b.Right>=tx+1 && b.Bottom<=tz && b.Top>=tz+1)
+                {
+                    t=tEnter; nx=enx; nz=enz;
+                    return true;
+                }
+                float at; int fx,fz;
+                if(RayBox(x,z,dx,dz,b.Left,b.Right,b.Bottom,b.Top,maxDist,out at,out fx,out fz) && (!hit || at<t))
+                {
+                    hit=true; t=at; nx=fx; nz=fz;
+                }
             }
-            float cx = tx + 0.5f + ox, cz = tz + 0.5f + oz;
-            return RayBox(x, z, dx, dz, cx - hx, cx + hx, cz - hz, cz + hz, maxDist, out t, out nx, out nz);
+            return hit;
         }
 
         /// <summary>Slab test: the first t in [0, maxDist] where the ray meets the box, and the normal of that face.</summary>
-        static bool RayBox(float x, float z, float dx, float dz, float x0, float x1, float z0, float z1,
+        internal static bool RayBox(float x, float z, float dx, float dz, float x0, float x1, float z0, float z1,
             float maxDist, out float t, out int nx, out int nz)
         {
             t = 0f;

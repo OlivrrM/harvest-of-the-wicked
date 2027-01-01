@@ -44,7 +44,8 @@ public abstract class ServerEntity
 
     public virtual bool IsPlayer => false;
     public virtual bool IsCivilian => false;
-    public bool Invulnerable => GodMode || (Def != null && Def.Invulnerable);
+    public bool InFlight => this is NpcEntity { Airborne: true, Windup.Action: EntityActionType.MeleeWindup };
+    public bool Invulnerable => InFlight || GodMode || (Def != null && Def.Invulnerable);
     public bool Targetable => Alive && !Removed && Kind != EntityKind.LootBag;
     public WeaponType WeaponKind => Ctx.Weapon != null ? Ctx.Weapon.Weapon : WeaponType.None;
     public byte Anim => EntityAnim.Pack(Sim.Flags, WeaponKind, IsCivilian);
@@ -54,6 +55,7 @@ public abstract class ServerEntity
 
 public sealed class PlayerEntity : ServerEntity
 {
+    public long ResetRequestedAt;
     public Session Session;
     public CharacterRecord Character;
     public RosterRecord Roster;
@@ -73,16 +75,20 @@ public sealed class PlayerEntity : ServerEntity
     public readonly HashSet<int> Known = new();
     public readonly HashSet<int> SentChunks = new();
     public DialogState Dialog;
+    public ArcadeSession Game;
     public bool StatsDirty = true, InventoryDirty = true;
+    public int PendingDollars;
     public double RegenAccumulator;
     public double NextStuckAllowed;
     public double NextChatAt;
     public double LastPlaceAt;
     public int ChunkScanCursor;
     public double AbilityReadyAt;
-    public double HasteUntil = -1;
-    /// <summary>Armour and hat others last saw (a change is broadcast as an EntityLook).</summary>
-    public ushort LookArmour, LookHat;
+    public byte LastAbility;
+    public double VanishUntil;
+    public float DetectionRadius;
+    /// <summary>Armour and weapon others last saw (a change is broadcast as an EntityLook).</summary>
+    public ushort LookArmour, LookWeapon;
 
     public override bool IsPlayer => true;
     public override bool IsCivilian => CivState == CivilianState.Civilian;
@@ -98,7 +104,6 @@ public sealed class PlayerEntity : ServerEntity
 
     public ItemDef Equipped(int slot) => Inv[slot].IsEmpty ? null : Inv[slot].Def;
     public ushort ArmourId => Inv[InventoryLayout.Armour].IsEmpty ? (ushort)0 : Inv[InventoryLayout.Armour].Id;
-    public ushort HatId => Inv[InventoryLayout.Hat].IsEmpty ? (ushort)0 : Inv[InventoryLayout.Hat].Id;
 
     public ItemStack GetSlot(int slot) => InventoryLayout.IsValid(slot) ? Inv[slot] : new ItemStack();
 
@@ -117,15 +122,39 @@ public sealed class NpcEntity : ServerEntity
     public SpawnPoint Spawn;
     public float HomeX, HomeZ;
     public AiState State;
+    public LarvaPose Body;
+    public int[] LinkDamage;
+    public double CounterbiteUntil;
     public int TargetId;
+    public int PendingAlert;
+    public double NextAlert;
     public double NextThink;
+    public double FearUntil, BlindUntil, RerollMoveAt, RerollAimAt;
+    public float PanicX, PanicZ, BlindAim;
     public PlayerInput Input;
     public float WanderX, WanderZ;
+    public bool CarryingScrap, UsingMachine;
+    public double AtMachineUntil;
+    public int DisplayX, DisplayZ, LastGesture;
     public bool HasWander;
     public double NextWander;
+    public double ErrandUntil, FleeUntil;
+    public int LastPorch = -1;
+    public bool ApproachingDoor;
+    public double LeaveAt, NextVisit;
     public bool WantsCast;
     public double NextAttackDecision;
-    public double DashReadyAt;
+    public bool StepLeft, Airborne, DoublePeck;
+    public double FollowUntil;
+    public float FollowAim;
+    public double SpecialReadyAt, RecoveryUntil, AdvanceReadyAt;
+    public int ObservedTarget;
+    public double ObservedAt, TrackingSince, ChaseStarted;
+    public float ObservedX, ObservedZ, LeadX, LeadZ;
+    public EntityActionMsg Windup;
+    public byte WindupAttack;
+    public int SpecialCount;
+    public int Magazine;
     /// <summary>Who attacked this NPC and when (it fights back even against factions it does not hate).</summary>
     public readonly Dictionary<int, double> Aggro = new();
     /// <summary>Players who damaged it; each one earns the kill XP.</summary>
@@ -150,6 +179,8 @@ public sealed class NpcEntity : ServerEntity
 
 public sealed class LootBagEntity : ServerEntity
 {
+    public bool Reward;
+    public string ReservedFor;
     public readonly List<ItemStack> Items = new();
     public double ExpireAt;
     /// <summary>Faction that may not loot this bag (a boss's own faction never gets its rewards).</summary>
@@ -168,6 +199,7 @@ public sealed class ServerProjectile
     public ProjectileState State;
     public float Radius;
     public int BaseDamage;
+    public int Lethality;
     public bool Slows;
     public WeaponType Weapon;
     /// <summary>Firearms: light, medium or heavy (decides how much flight distance adds to damage).</summary>
@@ -182,11 +214,15 @@ public sealed class MeleeSwing
     public float Aim;
     public float Elapsed;
     public float Duration;
+    public float OriginX, OriginZ;
     public float Range;
-    public float PrevAngle;
+    public MeleeStyle Style;
     public ItemDef Weapon;
     /// <summary>A pistol whip: next to no damage, but it stuns.</summary>
-    public bool Whip;
+    public bool Whip, Backhand;
+    public float PointerRange;
+    public int Trunk = -1;
+    public int Lethality;
     public readonly HashSet<int> Hit = new();
     public readonly HashSet<int> HitTiles = new();
     /// <summary>Buildings already struck by this swing: a blade hits a building once, however many of its walls it sweeps.</summary>
@@ -195,6 +231,10 @@ public sealed class MeleeSwing
 
 public sealed class DialogState
 {
+    public bool AtCan;
+    public Action InventoryChanged;
+    public Action<int,int> Target;
+    public int Revision;
     public int EntityId;
     public readonly List<Action> Handlers = new();
 }

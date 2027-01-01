@@ -13,6 +13,10 @@ namespace HotW.Client
         public Color Color;
         public float Start;
         public float Life = 1.1f;
+        public float Offset;
+        public bool Placed;
+        public bool Number, Heavy;
+        public float Size=15;
     }
 
     /// <summary>
@@ -27,6 +31,8 @@ namespace HotW.Client
         public readonly ClientWorld World;
         public readonly LocalPlayer Local;
         public readonly CameraRig Rig;
+        bool _watchingCube;
+        float _indoorYaw;
         public readonly LightField Light;
         public readonly EffectsManager Effects;
         public readonly ProjectileManager Projectiles;
@@ -40,7 +46,12 @@ namespace HotW.Client
         readonly BuildingRenderer _buildings;
         readonly BuildingAttachments _attachments;
         readonly FireSprites _fire;
+        readonly StreetLife _streetLife;
+        internal readonly VideoConsole Console;
+        internal Pad ConsolePad;
+        readonly InputState _consoleInput = new InputState();
         readonly EffectBatch _batch;
+        readonly CombatAudio _audio;
         readonly List<float> _aimXs = new List<float>(16);
         readonly List<float> _aimZs = new List<float>(16);
         readonly List<int> _gone = new List<int>();
@@ -54,7 +65,41 @@ namespace HotW.Client
         /// <summary>Inventory item slot holding the block being placed, or 0 when not building.</summary>
         public int BuildSlot;
         /// <summary>B: show every bag and belt slot instead of the first four.</summary>
-        public bool ShowAllBags;
+        public bool ShowClimate;
+        bool _showAllBags, _roomKnown, _inside;
+        public bool ShowAllBags
+        {
+            get { return _showAllBags; }
+            set
+            {
+                if (_showAllBags == value) return;
+                if (value) ShowClimate = false;
+                _showAllBags = value;
+                _audio.PlayInterface(value ? "bag-open" : "bag-close");
+            }
+        }
+
+        public void ConsoleSelection() { _audio.ConsoleSelection(); }
+        public void ConsoleResponse(DialogMsg message)
+        {
+            Console.Dialog(message);
+            _audio.ConsoleResponse(message);
+        }
+        public void HoarderShout(bool start) { _audio.Shout(start); }
+        public void OpenLoot(LootSource source) { _audio.Loot(source); }
+        public void ShopSound(string cue) { if(cue.StartsWith("atm-")) _streetLife.AtmPulse=Time.time; _audio.PlayInterface(cue); }
+        public void AsideSound() { _audio.PlayInterface("aside"); }
+        public void Letter(int role, char letter, int index) { _audio.Letter(role,letter,index); }
+        public void LiftItem(ItemStack item) { _audio.HandleItem(item.Def,true,0f); }
+
+        public bool AtFire { get { return !Light.Indoors && World.Init.Grid.Count!=0 && World.Init.Grid[0].InReach(PlayerX,PlayerZ); } }
+
+        public void MoveItem(int from, int to)
+        {
+            if(to==InventoryLayout.Drop && from>=InventoryLayout.FirstItem && AtFire) to=InventoryLayout.Burn;
+            _audio.ExpectMove(from,to);
+            _net.Send(new InventoryMoveMsg { From=(byte)from, To=(byte)to });
+        }
         public int PreviewX, PreviewZ;
         public bool PreviewValid;
         public string PreviewReason;
@@ -71,22 +116,40 @@ namespace HotW.Client
             Local = new LocalPlayer(World, net);
             Local.SimEventRaised = OnLocalSimEvent;
             _root = new GameObject("World " + init.InstanceName);
-            Rig = new CameraRig(cam, settings.StartYaw, settings.Zoom);
+            Rig = new CameraRig(cam, settings.StartYaw, settings.StartZoom > 0 ? settings.StartZoom : settings.Zoom);
             Light = new LightField(World);
-            BuildingModels buildingModels = new BuildingModels();
+            BuildingModels buildingModels = new BuildingModels(HousePlan.PawnHouse(World.Buildings));
             _chunks = new ChunkRenderer(World, buildingModels, _root.transform);
             _views = new EntityViews(_root.transform);
             _buildings = new BuildingRenderer(World, buildingModels, _root.transform);
             _attachments = new BuildingAttachments(World, buildingModels, _root.transform);
             _fire = new FireSprites(World, buildingModels);
+            _streetLife = new StreetLife(World, buildingModels, _root.transform);
+            Console = new VideoConsole(World, _root.transform, Rig, net);
+            _audio = new CombatAudio(this, _root);
             Effects = new EffectsManager(World, buildingModels);
             Projectiles = new ProjectileManager(World, Effects);
             _batch = new EffectBatch();
         }
 
-        public float PlayerX { get { return Local.Initialized ? Local.RenderX : 0f; } }
-        public float PlayerZ { get { return Local.Initialized ? Local.RenderZ : 0f; } }
+        public float PlayerX { get { return Console.Outside!=null ? Console.Outside.X : Local.Initialized ? Local.RenderX : 0f; } }
+        public float PlayerZ { get { return Console.Outside!=null ? Console.Outside.Z : Local.Initialized ? Local.RenderZ : 0f; } }
         public int ChunkVertices { get { return _chunks.Vertices; } }
+        public ClientEntity HoveredCreature(Vector2 mouse)
+        {
+            ClientEntity best=null;
+            float nearest=float.MaxValue;
+            foreach(ClientEntity e in World.Entities.Values)
+            {
+                if(e.IsLocal || e.IsPlayer || e.IsLootBag || e.Dying || e.MaxHp<=0 ||
+                    e.IsBoss || e.IsInteractable || !Light.IsVisible(e.X,e.Z)) continue;
+                float score;
+                if(_views.UnderPointer(e,Rig.Cam,mouse,out score) && score<nearest)
+                { best=e; nearest=score; }
+            }
+            return best;
+        }
+
         public int EntityViewCount { get { return _views.Count; } }
         public int EffectQuads { get { return _batch.Quads; } }
 
@@ -101,6 +164,7 @@ namespace HotW.Client
         {
             switch (m.Type)
             {
+                case S2C.Escape: Console.Escape(((EscapeMsg)m).Entity); break;
                 case S2C.Chunk: World.ApplyChunk((ChunkMsg)m); break;
                 case S2C.TileChanges: OnTileChanges((TileChangesMsg)m); break;
                 case S2C.EntitySpawn: OnSpawn((EntitySpawnMsg)m); break;
@@ -109,7 +173,9 @@ namespace HotW.Client
                 case S2C.PlayerState:
                 {
                     PlayerStateMsg ps = (PlayerStateMsg)m;
+                    bool wasReloading = Local.State.ReloadLeft > 0f;
                     Local.OnPlayerState(ps);
+                    if (!wasReloading && Local.State.ReloadLeft > 0f && Me != null) _audio.Reload(Me);
                     if (Me != null)
                     {
                         Me.Hp = ps.Hp;
@@ -122,7 +188,9 @@ namespace HotW.Client
                     World.StatsReceivedAt = Time.time;
                     break;
                 case S2C.Inventory:
+                    if (World.InventoryVersion > 0) _audio.InventoryChanged(World.Inventory,(InventoryMsg)m);
                     World.Inventory = (InventoryMsg)m;
+                    Console.SetSlot(World.Inventory.ConsoleCartridge);
                     World.InventoryVersion++;
                     if (BuildSlot > 0)
                     {
@@ -150,6 +218,9 @@ namespace HotW.Client
                     {
                         le.Armour = look.Armour;
                         le.Hat = look.Hat;
+                        le.WeaponId = look.WeaponId;
+                        ItemDef held = Items.Get(le.WeaponId);
+                        le.Cooldown = held == null ? 0.5f : held.Cooldown;
                     }
                     break;
                 }
@@ -163,6 +234,54 @@ namespace HotW.Client
             }
         }
 
+        // The chunk already shows the stump. Pivot a temporary copy of the old tree
+        // at its cut, then let the crown pass below ground as the chips settle.
+        sealed class FallingTree
+        {
+            public Mesh Mesh;
+            public Transform Root;
+            public float Start;
+            public Vector3 Foot, Axis;
+        }
+        readonly List<FallingTree> _falling = new List<FallingTree>();
+
+        void FellTree(int x, int z)
+        {
+            if (!WorldArt.Enabled || _falling.Count >= 12 || Mathf.Abs(PlayerX-x)>20 || Mathf.Abs(PlayerZ-z)>20) return;
+            bool piece;
+            int biome = TileMap.NaturalBiome(BlockType.Tree, World.Map.DataAt(x,z));
+            var models = WorldArt.BlockModels(BlockType.Tree, WorldArt.PieceNone, biome, World.Map.GroundAt(x,z), out piece);
+            if (models == null || models.Count == 0) return;
+            var model = WorldArt.Pick(models,x,z);
+            var tree = new FallingTree();
+            tree.Mesh = WorldProp.Bake("Falling trunk",model,ChunkMeshBuilder.PropTurns(model,BlockType.Tree,x,z));
+            tree.Root = WorldProp.Attach(_root.transform,tree.Mesh);
+            tree.Start = Time.time;
+            tree.Foot = new Vector3(x+.5f,0,z+.5f);
+            tree.Root.localPosition = tree.Foot;
+            tree.Axis = new Vector3(.32f,0,(x+z)%2==0 ? 1f : -1f).normalized;
+            _falling.Add(tree);
+        }
+
+        void UpdateFallingTrees(bool clear)
+        {
+            for (int i=_falling.Count-1;i>=0;i--)
+            {
+                FallingTree tree = _falling[i];
+                float t = (Time.time-tree.Start)/.82f;
+                if (clear || t >= 1f)
+                {
+                    UnityEngine.Object.Destroy(tree.Mesh);
+                    if (tree.Root != null) UnityEngine.Object.Destroy(tree.Root.gameObject);
+                    _falling.RemoveAt(i);
+                    continue;
+                }
+                float tilt = Mathf.Min(1f,t*1.26f);
+                tree.Root.localRotation = Quaternion.AngleAxis(95f*tilt*tilt,tree.Axis);
+                tree.Root.localPosition = tree.Foot - Vector3.up * (1.85f*Mathf.SmoothStep(0f,1f,(t-.72f)/.28f));
+            }
+        }
+
         void OnTileChanges(TileChangesMsg m)
         {
             for (int i = 0; i < m.Changes.Count; i++)
@@ -171,6 +290,7 @@ namespace HotW.Client
                 byte old = World.Map.BlockAt(c.X, c.Z);
                 if (old != c.Block && World.Map.IsLoadedAt(c.X, c.Z))
                 {
+                    if (old == BlockType.Tree && c.Block == BlockType.Stump) FellTree(c.X,c.Z);
                     Color col = old == BlockType.Tree || old == BlockType.LumberWall || old == BlockType.Door
                         ? new Color(0.55f, 0.4f, 0.25f) : new Color(0.5f, 0.48f, 0.46f);
                     Effects.Puff(c.X + 0.5f, c.Z + 0.5f, col);
@@ -190,6 +310,8 @@ namespace HotW.Client
             }
             e.TypeId = m.EntityType;
             e.Def = EntityTypes.Get(m.EntityType);
+            if (e.Def != null && (m.Flags & SpawnFlags.CustomSize) != 0)
+                e.Def = e.Def.WithSize(m.Radius, m.SpriteScale);
             e.Faction = m.Faction;
             e.Name = m.Name ?? "";
             e.Level = m.Level;
@@ -199,8 +321,9 @@ namespace HotW.Client
             e.Flags = m.Flags;
             e.Armour = m.Armour;
             e.Hat = m.Hat;
+            e.WeaponId = m.WeaponId;
             e.IsLocal = m.Id == World.MyId;
-            ItemDef w = e.Def != null ? Items.Get(e.Def.Weapon) : null;
+            ItemDef w = e.IsPlayer ? Items.Get(e.WeaponId) : e.Def != null ? Items.Get(e.Def.Weapon) : null;
             if (w != null) e.Cooldown = w.Cooldown;
             float facing = MathUtil.DequantizeAngle(m.Facing);
             e.AddSnapshot(World.Now, m.X, m.Z, facing, m.Anim);
@@ -214,9 +337,7 @@ namespace HotW.Client
             if (e == null || e.IsLocal) return;
             if (m.Reason == DespawnReason.Died)
             {
-                e.Dying = true;
-                e.DeathTime = Time.time;
-                Effects.Death(e.X, e.Z, DeathColor(e));
+                BeginDeath(e);
             }
             else
             {
@@ -225,11 +346,23 @@ namespace HotW.Client
             }
         }
 
-        static Color DeathColor(ClientEntity e)
+        public void BeginDeath(ClientEntity e)
         {
-            if (e.Faction == FactionId.Hollow) return new Color(0.5f, 0.25f, 0.6f);
-            if (e.TypeId == EntityTypes.Wisp) return new Color(0.5f, 0.9f, 1f);
-            return new Color(0.55f, 0.08f, 0.08f);
+            if (e.Dying) return;
+            e.Dying = true;
+            e.DeathTime = Time.time;
+            _audio.React(e, true);
+            e.Warning = null;
+            if(e.Body!=null) Effects.BreakBody(e,0);
+            Effects.Death(e);
+        }
+
+        // The server has already removed this player. Keep the last view for the burst only.
+        public void UpdateDeath(float dt)
+        {
+            _views.Update(World, Rig, Time.time, false);
+            Effects.Update(dt, PlayerX, PlayerZ, Light.Interior);
+            Projectiles.Update(dt);
         }
 
         void OnUpdates(EntityUpdatesMsg m)
@@ -240,62 +373,160 @@ namespace HotW.Client
                 EntityUpdate u = m.Updates[i];
                 ClientEntity e = World.Find(u.Id);
                 if (e == null || e.IsLocal || e.Dying) continue;
+                if(u.Body!=null)
+                {
+                    if(e.Body!=null && u.Body.Count<e.Body.Count)
+                        Effects.BreakBody(e,u.Body.Count);
+                    e.Body=u.Body;
+                }
                 e.AddSnapshot(m.Time, u.X, u.Z, MathUtil.DequantizeAngle(u.Facing), u.Anim);
                 e.HpFraction = u.Hp / 255f;
                 if (e.MaxHp > 0) e.Hp = Mathf.RoundToInt(e.HpFraction * e.MaxHp);
             }
         }
 
+        public int TreeX, TreeZ, TreeLeft;
+        public float MarkUntil, MarkTime;
+
         void OnAction(EntityActionMsg m)
         {
+            if(m.Action==EntityActionType.Cashpoint)
+            {
+                _audio.Outside("atm-ready",m.ToX,m.ToZ,.21f);
+                _streetLife.AtmPulse=Time.time;
+                return;
+            }
+            if(m.Action==EntityActionType.Arrange)
+            {
+                ClientEntity hand;
+                if(World.Entities.TryGetValue(m.Id,out hand))
+                {
+                    hand.TidyAt=Time.time;
+                    hand.StockGesture=Mathf.Clamp((int)m.Angle,0,5);
+                }
+                if(m.Angle!=0)
+                    _audio.Outside(m.Angle==5?"pawn-wind":m.Angle==4?"pawn-static":m.Angle==3?"pawn-glass":m.Angle==2?"pawn-clutter":"pawn-rustle",m.ToX,m.ToZ,.38f);
+                return;
+            }
+            if(m.Action==EntityActionType.Feed || m.Action==EntityActionType.Shock)
+            {
+                ClientEntity worker;
+                if(m.Action==EntityActionType.Feed && World.Entities.TryGetValue(m.Id,out worker) && worker.TypeId==EntityTypes.Stoker)
+                    worker.FeedAt=Time.time;
+                _streetLife.GridEffect(m,_audio);
+                return;
+            }
+            if (m.Action == EntityActionType.GroundDrop)
+            {
+                _audio.GroundDrop(Items.Get(m.Angle));
+                return;
+            }
+            if (m.Action == EntityActionType.Harvest)
+            {
+                int tx = (int)m.FromX, tz = (int)m.FromZ;
+                bool fell = m.Param <= 0, bonus = m.Angle == 1;
+                Effects.Splinters(tx+.5f,tz+.5f,fell,bonus);
+                _audio.Wood(tx+.5f,tz+.5f,fell,bonus);
+                if (m.Id == World.MyId || (TreeX == tx && TreeZ == tz && MarkUntil > Time.time))
+                {
+                    TreeX = tx; TreeZ = tz; TreeLeft = (int)m.Param;
+                    MarkTime = Time.time;
+                    MarkUntil = MarkTime + 7;
+                    if (bonus && m.Id == World.MyId)
+                        AddPopup(tx+.5f,tz+.5f,1.35f,"x2",new Color(.94f,.74f,.45f));
+                }
+                return;
+            }
+            if (m.Action == EntityActionType.Mill)
+            {
+                _audio.Mill(m.FromX,m.FromZ);
+                Effects.Splinters(m.FromX,m.FromZ,false,true);
+                return;
+            }
+            // The caster may be off screen or hidden. The ground target is fixed on release.
+            if (m.Action == EntityActionType.BlindVolley)
+            {
+                Effects.BlindVolley(m);
+                return;
+            }
             ClientEntity e = World.Find(m.Id);
             if (e == null) return;
+            if (m.Action==EntityActionType.Detected) { _audio.Detected(e); return; }
             float angle = MathUtil.DequantizeAngle(m.Angle);
             float now = Time.time;
-            ItemDef w = e.Def != null ? Items.Get(e.Def.Weapon) : null;
+            ItemDef w = e.IsPlayer ? Items.Get(e.WeaponId) : e.Def != null ? Items.Get(e.Def.Weapon) : null;
             if (e.IsLocal) w = World.UsableWeapon();
-            Color col = ItemColor(w);
+            if (m.Warning)
+            {
+                e.MeleeMark = null;
+                e.Warning = m;
+                e.WarningSound = false;
+                e.WarningStart = now - Mathf.Clamp((float)(World.Now - m.Started), 0, m.Param);
+                return;
+            }
+            if (m.Action == EntityActionType.Interrupt) { e.Warning = e.MeleeMark = null; return; }
+            if (m.Action == EntityActionType.Reload)
+            {
+                if (m.Param > 0 && !e.IsLocal) _audio.Reload(e);
+                e.ReloadStart = now;
+                e.ReloadDuration = m.Param;
+                return;
+            }
+            switch (m.Action)
+            {
+                case EntityActionType.Vanished:
+                    e.VanishedUntil = now + m.Param;
+                    if (m.Param > 0) Effects.Vanish(e.X,e.Z);
+                    return;
+                case EntityActionType.FearWave:
+                    Effects.FearWave(e.X,e.Z,m.Param);
+                    return;
+                case EntityActionType.Feared: e.FearedUntil = now + m.Param; return;
+                case EntityActionType.Blinded: e.BlindedUntil = now + m.Param; return;
+            }
+            if (!e.IsLocal) _audio.Attack(e, w, m.Action);
             if (m.Action != EntityActionType.LevelUp) e.RecordAction(m.Action, now, angle, m.Param);
             switch (m.Action)
             {
+                case EntityActionType.DashStart:
+                    if (e.IsPlayer) Effects.DashCut(e, angle);
+                    break;
+                case EntityActionType.Backhand:
                 case EntityActionType.MeleeSwing:
-                    Effects.MeleeSwing(e.X, e.Z, angle, w != null ? w.Range : 1.6f, w != null ? w.Cooldown : e.Cooldown, col, false);
+                    if (e.Warning != null && e.Warning.Action == EntityActionType.MeleeWindup)
+                    {
+                        e.MeleeMark = e.Warning;
+                        e.Warning = null;
+                    }
+                    e.Cooldown = m.Param;
+                    e.Chopping = e.IsPlayer && w != null && w.IsTool && MeleeSim.TreeTarget(World.Map,e.X,e.Z,angle,w.Range) >= 0;
+                    Effects.MeleeSwing(e, angle, w != null ? w.Range : 1.6f, e.Cooldown, e.IsPlayer, w == null ? MeleeStyle.Swing : w.Style, e.Chopping);
                     break;
                 case EntityActionType.Fire:
                     Effects.MuzzleFlash(e.X, e.Z, angle, new Color(1f, 0.7f, 0.3f));
                     break;
                 case EntityActionType.OrbBolt:
-                    Effects.OrbFlash(e.X, e.Z, angle, ProjectileManager.ColorFor(w != null ? w.ProjectileKind : ProjectileKind.OrbBolt, w, e.Faction), false);
+                    if (!e.IsWickedPlayer) Effects.OrbFlash(e.X, e.Z, angle, ProjectileManager.ColorFor(w != null ? w.ProjectileKind : ProjectileKind.OrbBolt, w, e.Faction), false);
                     break;
                 case EntityActionType.CastRelease:
-                    Effects.OrbFlash(e.X, e.Z, angle, ProjectileManager.ColorFor(w != null ? w.BigProjectileKind : ProjectileKind.OrbBig, w, e.Faction), true);
+                    if (!e.IsWickedPlayer) Effects.OrbFlash(e.X, e.Z, angle, ProjectileManager.ColorFor(w != null ? w.BigProjectileKind : ProjectileKind.OrbBig, w, e.Faction), true);
                     break;
                 case EntityActionType.LevelUp:
+                    e.LevelAt = now;
+                    _audio.LevelPulse(e);
                     Effects.LevelUp(e.X, e.Z);
-                    AddPopup(e.X, e.Z, 1.6f, "LEVEL " + (int)m.Param + "!", new Color(1f, 0.85f, 0.3f));
+                    FloatingText rise=AddPopup(e.X,e.Z,1.6f,"Level " + (int)m.Param,new Color(1f,.84f,.52f));
+                    rise.Life=1.44f;
+                    rise.Size=23;
                     if (!e.IsLocal) e.Level = (int)m.Param;
                     break;
                 case EntityActionType.PistolWhip:
-                    Effects.MeleeSwing(e.X, e.Z, angle, Balance.WhipRange, Balance.WhipCooldown, col, false);
+                    Effects.MeleeSwing(e, angle, Balance.WhipRange, Balance.WhipCooldown, false);
                     break;
                 case EntityActionType.Stunned:
                     e.StunnedUntil = now + m.Param;
                     AddPopup(e.X, e.Z, 1.5f, "Stunned", new Color(1f, 0.9f, 0.45f));
                     break;
-                case EntityActionType.Ability:
-                {
-                    // Param = ability * 100 + distance to the target point.
-                    int ability = Mathf.FloorToInt(m.Param / 100f);
-                    float dist = m.Param - ability * 100f;
-                    float tx = e.X + Mathf.Cos(angle) * dist, tz = e.Z + Mathf.Sin(angle) * dist;
-                    switch (ability)
-                    {
-                        case ChainAbility.HealBurst: Effects.HealBurst(e.X, e.Z, Balance.HealRadius); break;
-                        case ChainAbility.Blast: Effects.Blast(tx, tz, Balance.BlastRadius); break;
-                        case ChainAbility.Haste: Effects.Haste(e.X, e.Z, Balance.HasteRadius); break;
-                    }
-                    break;
-                }
             }
         }
 
@@ -303,28 +534,49 @@ namespace HotW.Client
         {
             ClientEntity e = World.Find(m.TargetId);
             if (e == null) return;
+            // A snapshot can already include this hit. Recover the lost span from
+            // the damage event so only the part removed by this hit dissolves.
+            e.HpBeforeHit = e.MaxHp > 0 && (m.Flags & DamageFlags.Heal)==0
+                ? Mathf.Clamp01((m.TargetHp + m.Amount)/(float)e.MaxHp) : 0f;
             e.Hp = m.TargetHp;
             if (e.MaxHp > 0) e.HpFraction = Mathf.Clamp01(m.TargetHp / (float)e.MaxHp);
             if ((m.Flags & DamageFlags.Heal) != 0)
             {
-                AddPopup(e.X, e.Z, 1.3f * (e.Def != null ? Mathf.Max(1f, e.Def.SpriteScale) : 1f), "+" + m.Amount, new Color(0.45f, 1f, 0.5f));
+                HitNumber(e,"+"+m.Amount,new Color(.69f,.91f,.57f),false);
                 return;
             }
+            ClientEntity source = World.Find(m.SourceId);
+            if (source != null && source.TypeId == EntityTypes.DitchHeron) source.BillHitAt = source.SwingAt;
             e.LastHitTime = Time.time;
+            if ((m.Flags & DamageFlags.Killed) == 0) _audio.React(e, false);
+            if ((m.Flags & (DamageFlags.Killed | DamageFlags.Environment)) == 0)
+                Effects.EntityHit(e, World.Find(m.SourceId), m.Amount >= 15 || (m.Flags & DamageFlags.Dash) != 0, m.Part);
             Color c;
             if (e.IsLocal) c = new Color(1f, 0.3f, 0.25f);
             else if ((m.Flags & DamageFlags.Environment) != 0) c = new Color(1f, 0.55f, 0.2f);
-            else if (m.SourceId == World.MyId) c = (m.Flags & DamageFlags.Dash) != 0 ? new Color(0.6f, 0.9f, 1f) : new Color(1f, 0.95f, 0.6f);
+            else if (m.SourceId == World.MyId) c = (m.Flags & DamageFlags.Dash) != 0 ? new Color(1f,.69f,.39f) : new Color(.99f,.88f,.69f);
             else c = new Color(0.85f, 0.85f, 0.85f);
             string text = m.Amount.ToString();
             if ((m.Flags & DamageFlags.Ricochet) != 0) text += "*";
-            AddPopup(e.X, e.Z, 1.3f * (e.Def != null ? Mathf.Max(1f, e.Def.SpriteScale) : 1f), text, c);
+            HitNumber(e, e.IsLocal ? "-"+text : text, c,
+                (m.Flags & (DamageFlags.Killed|DamageFlags.Dash))!=0 || m.Amount>=Mathf.Max(15,e.MaxHp/3));
         }
 
-        public void AddPopup(float x, float z, float y, string text, Color color)
+        void HitNumber(ClientEntity e,string text,Color color,bool heavy)
+        {
+            // Keep the number at the point of contact as the target recoils.
+            float height=(e.Def!=null ? e.Def.SpriteScale : 1f)*CameraRig.BillboardStretch*.95f+.15f;
+            FloatingText f=AddPopup(e.X,e.Z,height,text,color);
+            f.Number=true;
+            f.Heavy=heavy;
+            f.Size=heavy ? 21 : e.IsLocal ? 18 : 16;
+            f.Life=heavy ? .94f : .79f;
+        }
+
+        public FloatingText AddPopup(float x, float z, float y, string text, Color color)
         {
             FloatingText f = new FloatingText();
-            f.X = x + UnityEngine.Random.Range(-0.2f, 0.2f);
+            f.X = x;
             f.Z = z;
             f.Y = y;
             f.Text = text;
@@ -332,6 +584,7 @@ namespace HotW.Client
             f.Start = Time.time;
             Popups.Add(f);
             if (Popups.Count > 60) Popups.RemoveAt(0);
+            return f;
         }
 
         // ------------------------------------------------------------------ local prediction events
@@ -343,32 +596,42 @@ namespace HotW.Client
             Color col = ItemColor(w);
             switch (ev.Type)
             {
+                case SimEventType.Backhand:
                 case SimEventType.MeleeSwing:
-                    Me.RecordAction(EntityActionType.MeleeSwing, now, ev.Angle, 0f);
-                    Effects.MeleeSwing(ev.X, ev.Z, ev.Angle, w.Range, w.Cooldown, col, false);
+                    _audio.Attack(Me, w, EntityActionType.MeleeSwing);
+                    Me.RecordAction(ev.Type == SimEventType.Backhand ? EntityActionType.Backhand :
+                        EntityActionType.MeleeSwing, now, ev.Angle, 0f);
+                    Me.Chopping = w.IsTool && MeleeSim.TreeTarget(World.Map,PlayerX,PlayerZ,ev.Angle,w.Range) >= 0;
+                    Effects.MeleeSwing(Me, ev.Angle, w.Range, Me.Cooldown, true, w.Style, Me.Chopping);
                     break;
                 case SimEventType.DashStart:
+                    _audio.Attack(Me, w, EntityActionType.DashStart);
                     Me.RecordAction(EntityActionType.DashStart, now, ev.Angle, 0f);
+                    Effects.DashCut(Me, ev.Angle);
                     break;
                 case SimEventType.PistolWhip:
+                    _audio.Attack(Me, w, EntityActionType.PistolWhip);
                     Me.RecordAction(EntityActionType.PistolWhip, now, ev.Angle, 0f);
-                    Effects.MeleeSwing(ev.X, ev.Z, ev.Angle, Balance.WhipRange, Balance.WhipCooldown, col, false);
+                    Effects.MeleeSwing(Me, ev.Angle, Balance.WhipRange, Balance.WhipCooldown, false);
                     break;
                 case SimEventType.Fire:
+                    _audio.Attack(Me, w, EntityActionType.Fire);
                     Me.RecordAction(EntityActionType.Fire, now, ev.Angle, 0f);
                     Effects.MuzzleFlash(ev.X, ev.Z, ev.Angle, new Color(1f, 0.7f, 0.3f));
                     Projectiles.Predict(World.MyId, ev.ShotSeq, w.ProjectileKind, World.MyFaction, ev.X, ev.Z, ev.Angle,
                         w.ProjectileSpeed, w.Range, w.Ricochet, w.ProjectileRadius, w);
                     break;
                 case SimEventType.OrbBolt:
+                    _audio.Attack(Me, w, EntityActionType.OrbBolt);
                     Me.RecordAction(EntityActionType.OrbBolt, now, ev.Angle, 0f);
-                    Effects.OrbFlash(ev.X, ev.Z, ev.Angle, col, false);
+                    if (!Me.IsWickedPlayer) Effects.OrbFlash(ev.X, ev.Z, ev.Angle, col, false);
                     Projectiles.Predict(World.MyId, ev.ShotSeq, w.ProjectileKind, World.MyFaction, ev.X, ev.Z, ev.Angle,
                         w.ProjectileSpeed, w.Range, 0f, w.ProjectileRadius, w);
                     break;
                 case SimEventType.CastRelease:
+                    _audio.Attack(Me, w, EntityActionType.CastRelease);
                     Me.RecordAction(EntityActionType.CastRelease, now, ev.Angle, 0f);
-                    Effects.OrbFlash(ev.X, ev.Z, ev.Angle, col, true);
+                    if (!Me.IsWickedPlayer) Effects.OrbFlash(ev.X, ev.Z, ev.Angle, col, true);
                     Projectiles.Predict(World.MyId, ev.ShotSeq, w.BigProjectileKind, World.MyFaction, ev.X, ev.Z, ev.Angle,
                         w.BigProjectileSpeed, w.Range, 0f, w.BigProjectileRadius, w);
                     break;
@@ -387,16 +650,31 @@ namespace HotW.Client
             _input.Update(cam, Rig.Yaw, PlayerX, PlayerZ);
             InputState inp = _input.State;
             if (InputOverride != null) InputOverride(inp);
+            if (Console.Active) inp = _consoleInput;
             if (!InputEnabled)
             {
+                inp.ToggleLookAhead = false;
                 inp.MoveX = inp.MoveZ = 0f;
                 inp.Primary = inp.Secondary = false;
             }
 
             ItemDef weapon = World.UsableWeapon();
-            if (Me != null) Me.Cooldown = weapon != null ? weapon.Cooldown : 0.5f;
+            if(weapon!=null && weapon.Weapon==WeaponType.Melee && !weapon.CanDash) inp.Secondary=false;
+            if (Me != null)
+            {
+                Me.WeaponId = weapon == null ? (ushort)0 : weapon.Id;
+                Me.Cooldown = weapon != null ? Balance.AttackCooldown(weapon, World.Stats != null ? World.Stats.Haste : 0) : 0.5f;
+            }
+            bool scope=inp.Secondary && weapon!=null && weapon.Weapon==WeaponType.Firearm &&
+                Local.State.ReloadLeft<=0 && !Local.IsStunned;
+            Rig.Update(dt,PlayerX,PlayerZ,inp,scope,Console.Active);
+            if(!inp.UsingController && !Console.Active && InputOverride==null)
+                _input.AimMouse(cam,PlayerX,PlayerZ);
             Local.Update(dt, inp, InputEnabled);
-            if (inp.ToggleBags) ShowAllBags = !ShowAllBags;
+            if (Me != null) Me.ReturnReady = inp.Primary && Local.State.BackhandWeapon != 0;
+            if (InputEnabled && inp.Reload && weapon != null && weapon.Weapon == WeaponType.Firearm && Local.State.ReloadLeft <= 0f)
+                _net.Send(new InventoryMoveMsg { From = InventoryLayout.Weapon, To = InventoryLayout.Reload });
+            if (inp.ToggleBags && InputEnabled) ShowAllBags = !ShowAllBags;
             if (inp.Ability && InputEnabled && Local.Initialized) UseAbility(inp);
 
             if (Me != null && Local.Initialized)
@@ -407,6 +685,8 @@ namespace HotW.Client
                 _lastX = x;
                 _lastZ = z;
                 Me.SetPositionImmediate(x, z, Local.State.Facing, Local.AnimByte);
+                Me.ReloadDuration = Local.State.ReloadTotal;
+                Me.ReloadStart = Time.time - (Local.State.ReloadTotal - Local.State.ReloadLeft);
                 Me.Hp = Local.Hp;
                 Me.MaxHp = Local.MaxHp;
                 Me.HpFraction = Local.HpFraction;
@@ -424,6 +704,11 @@ namespace HotW.Client
                     continue;
                 }
                 if (!e.IsLocal) e.Sample(renderTime);
+                if(Local.Initialized) _audio.Footfalls(e,now);
+                float pulse = now-e.LevelAt;
+                if (pulse < .54f && Light.IsVisible(e.X,e.Z))
+                    Light.AddLight(e.X,e.Z, Balance.LevelPulseRadius+.8f,new Color(1f,.69f,.35f),
+                        1.7f * Mathf.Clamp01(pulse*32) * Mathf.Pow(1-pulse/.54f,2));
                 if (EntityAnim.Has(e.Anim, EntityAnim.Dashing)) Effects.DashTrail(e.X, e.Z, new Color(0.7f, 0.85f, 1f));
                 bool stunned = e.IsLocal ? Local.IsStunned : (EntityAnim.Has(e.Anim, EntityAnim.Stunned) || now < e.StunnedUntil);
                 e.Stunned = stunned;
@@ -432,7 +717,7 @@ namespace HotW.Client
                     float top = (e.Def != null ? e.Def.SpriteScale : 1f) * CameraRig.BillboardStretch * 0.95f + 0.1f;
                     Effects.StunStars(e.X, e.Z, top);
                 }
-                if (EntityAnim.Has(e.Anim, EntityAnim.Casting))
+                if (!e.IsWickedPlayer && EntityAnim.Has(e.Anim, EntityAnim.Casting))
                 {
                     float progress = e.IsLocal ? Local.State.CastProgress : 0.5f + 0.5f * Mathf.Sin(now * 6f);
                     ItemDef w = e.IsLocal ? weapon : (e.Def != null ? Items.Get(e.Def.Weapon) : null);
@@ -443,8 +728,37 @@ namespace HotW.Client
 
             bool snap = Local.ConsumeTeleport() || _first;
             if (Local.Initialized) _first = false;
-            Rig.Update(dt, PlayerX, PlayerZ, inp, Local.IsAiming && weapon != null && weapon.Weapon == WeaponType.Firearm, snap);
+            BuildingInfo room = World.InteriorAt(Mathf.FloorToInt(Local.RenderX), Mathf.FloorToInt(Local.RenderZ));
+            if (Local.Initialized)
+            {
+                bool indoor = room != null;
+                if (_roomKnown && indoor != _inside) _audio.PlayInterface(indoor ? "door-open" : "door-close");
+                _roomKnown = true;
+                _inside = indoor;
+                _audio.Flies(room);
+                _audio.Ambience(room,dt);
+            }
+            // Look back at the front steps. The player's indoor angle can put
+            // the entire landing behind the roof, depending on the house facing.
+            bool outside = Console.Outside != null;
+            if (outside != _watchingCube)
+            {
+                if (outside)
+                {
+                    _indoorYaw = Rig.Yaw;
+                    BuildingInfo home = Console.House;
+                    Rig.Yaw = Mathf.Atan2(home.DoorX - home.OutX, home.DoorZ - home.OutZ) * Mathf.Rad2Deg;
+                }
+                else Rig.Yaw = _indoorYaw;
+                _watchingCube = outside;
+                snap = true;
+            }
+            Rig.Follow(PlayerX,PlayerZ);
 
+            Console.Update(dt, room, ConsolePad);
+            _streetLife.Video = Console.Feeding ? Console.House : null;
+            UpdateFallingTrees(false);
+            _views.SetOpacity(Console.ActorOpacity);
             UpdateInteraction(inp);
             UpdateBuilding(inp);
 
@@ -455,6 +769,19 @@ namespace HotW.Client
             _chunks.Update(Rig.Focus.x, Rig.Focus.z, snap ? 40f : 4f);
             Effects.Update(dt, PlayerX, PlayerZ, Light.Interior);
             Projectiles.Update(dt);
+            if (Console.Outside != null) Light.AddLight(PlayerX,PlayerZ,2.6f,new Color(.83f,.97f,.89f),.85f);
+            if (room != null && room.Kind == BuildingKind.House && !room.OnFire && room!=HousePlan.PawnHouse(World.Buildings))
+            {
+                Vector3 window = StreetLife.Window(room);
+                // A little reflected light from the tube on the boards in front of the set.
+                if (room.Style == HouseStyle.Tee || room.Style == HouseStyle.Box)
+                {
+                    Vector3 tv = window + WorldArt.TurnQuarter(new Vector3(-2f, 0f,
+                        room.Style == HouseStyle.Tee ? -1.65f : -2.65f), HouseStyle.Turns(room));
+                    float glow = .43f + .025f * Mathf.Sin(now * 9.7f) * Mathf.Sin(now * 6f);
+                    Light.AddLight(tv.x, tv.z, 2.75f, new Color(.37f, .72f, 1f), glow);
+                }
+            }
             Light.Update(PlayerX, PlayerZ, World.Now, 0.45f);
 
             BuildingInfo inside = Light.Interior;
@@ -488,6 +815,18 @@ namespace HotW.Client
                     InteractTargetId = e.Id;
                 }
             }
+            BuildingInfo room=Light.Interior;
+            if(room==null && HousePlan.AtMachine(World.Map,PlayerX,PlayerZ)) InteractTargetId=HousePlan.AtmTarget;
+            if (room!=null && room==HousePlan.HoardHouse(World.Buildings) &&
+                HousePlan.CanInReach(room,room.Id,PlayerX,PlayerZ))
+            {
+                foreach (ClientEntity keeper in World.Entities.Values)
+                    if (keeper.TypeId==EntityTypes.Hoarder && !keeper.Dying)
+                    { InteractTargetId=HousePlan.CanTarget; break; }
+            }
+            if (InteractTargetId == 0 && Console.House != null && Arcade.InReach(Console.House,
+                World.InteriorAt((int)PlayerX,(int)PlayerZ) == Console.House ? Console.House.Id : -1,PlayerX,PlayerZ))
+                InteractTargetId = Arcade.Target;
             if (InteractTargetId == 0) FindBench();
             if (inp.Interact && InputEnabled && InteractTargetId != 0)
             {
@@ -500,6 +839,8 @@ namespace HotW.Client
         /// <summary>A saw bench on an open deck within reach, when no one is nearer to talk to.</summary>
         void FindBench()
         {
+            BuildingInfo room = World.InteriorAt((int)PlayerX,(int)PlayerZ);
+            if (room != null && room != HousePlan.Workshop(World.Buildings)) return;
             const float Reach = 2.5f;
             int x0 = Mathf.FloorToInt(PlayerX - Reach), x1 = Mathf.FloorToInt(PlayerX + Reach);
             int z0 = Mathf.FloorToInt(PlayerZ - Reach), z1 = Mathf.FloorToInt(PlayerZ + Reach);
@@ -508,9 +849,17 @@ namespace HotW.Client
             {
                 for (int x = x0; x <= x1; x++)
                 {
-                    if (!World.Map.InBounds(x, z) || World.Map.BlockAt(x, z) != BlockType.SawBench) continue;
-                    BuildingInfo b = World.BuildingAtFootprint(x, z);
-                    if (b == null || b.Destroyed || !BuildingKind.HasOpenDeck(b.Kind, b.Faction)) continue;
+                    if (!World.Map.InBounds(x,z)) continue;
+                    if (room != null)
+                    {
+                        if (World.Map.BlockAt(x,z) != BlockType.Table || !HousePlan.Mill(room,x,z)) continue;
+                    }
+                    else
+                    {
+                        if (World.Map.BlockAt(x,z) != BlockType.SawBench) continue;
+                        BuildingInfo b = World.BuildingAtFootprint(x,z);
+                        if (b == null || b.Destroyed || !BuildingKind.HasOpenDeck(b.Kind,b.Faction)) continue;
+                    }
                     float dx = x + 0.5f - PlayerX, dz = z + 0.5f - PlayerZ;
                     float d = dx * dx + dz * dz;
                     if (d > best) continue;
@@ -545,6 +894,18 @@ namespace HotW.Client
                 PreviewValid = false;
                 reason = "You can't build indoors.";
             }
+            ItemDef placing=World.Inventory.Get(BuildSlot).Def;
+            if(PreviewValid && placing!=null && (placing.PlacesBlock==BlockType.LumberWall || placing.PlacesBlock==BlockType.Door))
+            {
+                foreach(ClientEntity entity in World.Entities.Values)
+                {
+                    if(entity.Dying || entity.IsLootBag || !HotW.Shared.Collision.BlocksTimberPlacement(World.Map,PreviewX,PreviewZ,
+                        placing.PlacesBlock,entity.X,entity.Z,entity.Radius)) continue;
+                    PreviewValid=false;
+                    reason="Someone is in the way.";
+                    break;
+                }
+            }
             PreviewReason = reason;
             if (InputEnabled && !_input.PointerOverUi && Input.GetMouseButtonDown(0) && PreviewValid)
             {
@@ -557,11 +918,11 @@ namespace HotW.Client
         }
 
         /// <summary>
-        /// Uses an inventory slot (number keys, right click): blocks start placing, ammo loads the gun, equipment and
-        /// containers are put on (or, from an equipment slot, taken off into the bags).
+        /// Number keys and right click use items. Loose containers reveal the sockets for manual placement.
         /// </summary>
         public void UseSlot(int slot)
         {
+            if (slot == InventoryLayout.Bag1) return;
             InventoryMsg inv = World.Inventory;
             if (inv == null) return;
             ItemStack s = inv.Get(slot);
@@ -593,24 +954,28 @@ namespace HotW.Client
             }
             else if (d.IsContainer)
             {
-                int first = d.IsBelt ? InventoryLayout.Belt1 : InventoryLayout.Bag1;
-                to = inv.Get(first).IsEmpty ? first : inv.Get(first + 1).IsEmpty ? first + 1 : -1;
+                // A click reveals the sockets. Drag the item into the one you want.
+                ShowAllBags = true;
+                return;
             }
             if (to < 0 || to == slot) return;
-            InventoryMoveMsg mv = new InventoryMoveMsg();
-            mv.From = (byte)slot;
-            mv.To = (byte)to;
-            _net.Send(mv);
+            MoveItem(slot,to);
         }
 
-        /// <summary>Space: the chain's ability, aimed where the mouse (or right stick) points.</summary>
+        string _abilityHint;
+        float _abilityHintUntil;
+        public string AbilityHint { get { return Time.time < _abilityHintUntil ? _abilityHint : null; } }
+
+        /// <summary>Shift: the equipped ability, aimed where the mouse (or right stick) points.</summary>
         void UseAbility(InputState inp)
         {
             InventoryMsg inv = World.Inventory;
-            ItemDef chain = inv != null ? inv.Get(InventoryLayout.Chain).Def : null;
-            if (chain == null || chain.Ability == ChainAbility.None)
+            ItemDef gear = inv != null ? inv.Get(InventoryLayout.Ability).Def : null;
+            if (gear == null || gear.Ability == GearAbility.None)
             {
-                AddPopup(PlayerX, PlayerZ, 1.6f, chain == null ? "No chain" : "No ability", new Color(0.8f, 0.8f, 0.8f));
+                // Repeated presses share one line above the panel.
+                _abilityHint = gear == null ? "No ability equipped" : "No active effect yet";
+                _abilityHintUntil = Time.time + 1.15f;
                 return;
             }
             if (Local.AbilityCooldownLeft > 0f) return;
@@ -624,33 +989,71 @@ namespace HotW.Client
         {
             WorldArt.AnimateWater(Time.time);
             _batch.Begin(Rig.Cam);
+            if (Console.CloseUp) { _batch.End(); return; }
+            _streetLife.Draw(_batch, Light, Rig.Cam, PlayerX, PlayerZ, _audio);
             foreach (ClientEntity e in World.Entities.Values)
             {
                 if (e.Dying) continue;
+                if (Time.time-e.LevelAt<.66f && Light.IsVisible(e.X,e.Z))
+                    Effects.DrawPulse(_batch,e,Time.time-e.LevelAt);
+                if (e.FearedUntil > Time.time || e.BlindedUntil > Time.time || e.VanishedUntil > Time.time)
+                    Effects.DrawControl(_batch, e, Time.time);
+                if (e.Warning != null) _audio.Warning(e, Time.time);
+                if (e.Warning != null || e.MeleeMark != null) Effects.DrawWarning(_batch, Light, e, Time.time);
                 float body = e.Radius * (e.Def != null ? Mathf.Max(1f, e.Def.SpriteScale * 0.8f) : 1f);
+                if(e.Body!=null)
+                {
+                    _views.LarvaContact(_batch,e,World.Map,Console.ActorOpacity);
+                    Effects.LarvaTrail(e);
+                }
                 // Wading, the shadow would be under the water: a faint ripple rings the waterline instead.
                 if (World.Map.Wading(e.X, e.Z)) Effects.Ripple(_batch, e.X, e.Z, body, Time.time + e.Id * 0.37f);
-                else Effects.Shadow(_batch, e.X, e.Z, body);
+                else if (e.Def != null && (e.Def.SpriteKey == "maggot" || e.Def.SpriteKey == "rat" || e.Def.SpriteKey == "ditch_heron"))
+                    Effects.CreatureShadow(_batch, e, Console.ActorOpacity);
+                else if (e.Body==null && e.VanishedUntil <= Time.time) Effects.Shadow(_batch, e.X, e.Z, body, Console.ActorOpacity);
                 if (EntityAnim.Has(e.Anim, EntityAnim.Casting))
                 {
                     float p = e.IsLocal ? Local.State.CastProgress : 0.5f;
-                    Effects.GroundRing(_batch, e.X, e.Z, 0.5f + p * 0.7f, new Color(0.8f, 0.6f, 1f), 0.35f + 0.5f * p, EffectBatch.Additive);
+                    if (e.IsWickedPlayer) _views.DrawHandMagic(_batch, e, p);
+                    Color ring = e.IsWickedPlayer ? new Color(1f, 0.05f, 0.08f) : new Color(0.8f, 0.6f, 1f);
+                    Effects.GroundRing(_batch, e.X, e.Z, 0.5f + p * 0.7f, ring, 0.35f + 0.5f * p);
                 }
             }
-            if (InteractTargetId == BenchTarget)
-                Effects.GroundRing(_batch, BenchX + 0.5f, BenchZ + 0.5f, 0.7f + 0.08f * Mathf.Sin(Time.time * 5f), new Color(1f, 0.9f, 0.4f), 0.7f, EffectBatch.Additive);
+            if (InteractTargetId==HousePlan.CanTarget && Light.Interior!=null)
+            {
+                int cx,cz;
+                HousePlan.CanTile(Light.Interior,out cx,out cz);
+                Effects.GroundRing(_batch,cx+.5f,cz+.5f,.49f,new Color(1f,.9f,.4f),.52f);
+            }
+            else if (InteractTargetId == BenchTarget)
+                Effects.GroundRing(_batch, BenchX + 0.5f, BenchZ + 0.5f, 0.7f + 0.08f * Mathf.Sin(Time.time * 5f), new Color(1f, 0.9f, 0.4f), 0.7f);
             else if (InteractTargetId != 0)
             {
                 ClientEntity t = World.Find(InteractTargetId);
                 if (t != null)
-                    Effects.GroundRing(_batch, t.X, t.Z, 0.7f + 0.08f * Mathf.Sin(Time.time * 5f), new Color(1f, 0.9f, 0.4f), 0.7f, EffectBatch.Additive);
+                {
+                    float radius = t.IsLootBag ? .55f : Mathf.Clamp(.38f*(t.Def!=null?t.Def.SpriteScale:1),.26f,.75f);
+                    Effects.GroundRing(_batch,t.X,t.Z,radius*(1+.05f*Mathf.Sin(Time.time*3f)),new Color(1f,.9f,.4f),.7f);
+                }
             }
             DrawAimLine();
             if (BuildSlot > 0)
             {
                 Color32 c = PreviewValid ? new Color32(90, 255, 110, 90) : new Color32(255, 80, 70, 90);
                 _batch.Ground(PreviewX + 0.5f, PreviewZ + 0.5f, 0.03f, 0.5f, 0.5f, 0f, EffectBatch.CellSolid, c, EffectBatch.Alpha);
-                Effects.GroundRing(_batch, PlayerX, PlayerZ, BuildRules.MaxPlaceDistance, new Color(1f, 1f, 1f), 0.15f, EffectBatch.Alpha);
+                ItemDef placing=World.Inventory.Get(BuildSlot).Def;
+                if(placing!=null && placing.PlacesBlock==BlockType.LumberWall)
+                {
+                    TileMap.Shape shape=TileMap.TimberShape(PreviewX,PreviewZ,World.Map.TimberMask(PreviewX,PreviewZ));
+                    c.a=217;
+                    for(int i=0;i<shape.Count;i++)
+                    {
+                        TileMap.Box b=shape[i];
+                        _batch.Ground((b.Left+b.Right)*.5f,(b.Top+b.Bottom)*.5f,.042f,
+                            (b.Right-b.Left)*.5f,(b.Top-b.Bottom)*.5f,0,EffectBatch.CellSolid,c,EffectBatch.Alpha);
+                    }
+                }
+                Effects.GroundRing(_batch, PlayerX, PlayerZ, BuildRules.MaxPlaceDistance, new Color(1f, 1f, 1f), 0.15f);
             }
             Effects.LightGlows(_batch, Light.StaticLights, Light.Darkness, PlayerX, PlayerZ);
             _fire.Draw(_batch, PlayerX, PlayerZ, Light.Darkness, Light.Indoors);
@@ -668,39 +1071,51 @@ namespace HotW.Client
         /// </summary>
         void DrawAimLine()
         {
-            if (!Local.Initialized || Me == null || !Local.IsAiming) return;
+            if (!Local.Initialized || Me == null || Me.Dying || !Local.IsAiming) return;
             ItemDef w = World.UsableWeapon();
             if (w == null || w.Weapon != WeaponType.Firearm) return;
             float ox = Local.RenderX - Local.State.X, oz = Local.RenderZ - Local.State.Z;
             float aim = _input.State.AimAngle;
-            int surplus = Balance.DeadeyeSurplus(World.Stats != null ? World.Stats.Deadeye : 0, w.Tier);
+            int surplus = Balance.PrecisionSurplus(World.Stats != null ? World.Stats.Precision : 0, w.Tier);
             float half = Balance.GunArc(w.GunClass, surplus, Local.State.Focus) * 0.5f * Mathf.Deg2Rad;
             float len = Mathf.Min(w.Range, 7f);
             float px = Local.RenderX, pz = Local.RenderZ;
-            Color32 edge = new Color32(255, 200, 120, 150);
+            Color32 edge = new Color32(245, 212, 160, 171);
             for (int k = -1; k <= 1; k += 2)
             {
                 float a = aim + k * half;
-                float sx = px + Mathf.Cos(a) * 0.5f, sz = pz + Mathf.Sin(a) * 0.5f;
-                _batch.GroundLine(sx, sz, px + Mathf.Cos(a) * len, pz + Mathf.Sin(a) * len, 0.06f, 0.035f, edge, EffectBatch.Additive);
+                float sx, sz;
+                for (float reach = .5f; reach < len; reach += .56f)
+                {
+                    float end = Mathf.Min(len, reach + .37f);
+                    sx = px + Mathf.Cos(a)*reach;
+                    sz = pz + Mathf.Sin(a)*reach;
+                    float ex = px + Mathf.Cos(a)*end, ez = pz + Mathf.Sin(a)*end;
+                    _batch.GroundLine(sx,sz,ex,ez,.054f,.064f,new Color32(28,16,14,142),EffectBatch.Alpha);
+                    _batch.GroundLine(sx,sz,ex,ez,.06f,.028f,edge,EffectBatch.Alpha);
+                }
             }
             _aimXs.Clear();
             _aimZs.Clear();
             ProjectileSim.TracePath(World.Map, Local.State.X, Local.State.Z, aim, w.Range, w.Ricochet, _aimXs, _aimZs);
-            Color32 line = new Color32(255, 90, 80, 130);
+            Color32 line = new Color32(255, 145, 83, 130);
             for (int i = 0; i + 1 < _aimXs.Count; i++)
             {
                 byte a = (byte)Mathf.Max(40, 140 - i * 30);
                 line.a = a;
-                _batch.GroundLine(_aimXs[i] + ox, _aimZs[i] + oz, _aimXs[i + 1] + ox, _aimZs[i + 1] + oz, 0.06f, 0.06f, line, EffectBatch.Additive);
+                _batch.GroundLine(_aimXs[i] + ox, _aimZs[i] + oz, _aimXs[i + 1] + ox, _aimZs[i + 1] + oz, .054f, .085f, new Color32(25,13,17,a), EffectBatch.Alpha);
+                _batch.GroundLine(_aimXs[i] + ox, _aimZs[i] + oz, _aimXs[i + 1] + ox, _aimZs[i + 1] + oz, 0.06f, 0.035f, line, EffectBatch.Additive);
                 if (i > 0) _batch.Ground(_aimXs[i] + ox, _aimZs[i] + oz, 0.07f, 0.12f, 0.12f, 0f, EffectBatch.CellDot, new Color32(255, 220, 160, a), EffectBatch.Additive);
             }
         }
 
         public void Dispose()
         {
+            UpdateFallingTrees(true);
+            Console.Dispose();
             _chunks.Dispose();
             _views.Dispose();
+            _streetLife.Dispose();
             _buildings.Dispose();
             _attachments.Dispose();
             _batch.Dispose();

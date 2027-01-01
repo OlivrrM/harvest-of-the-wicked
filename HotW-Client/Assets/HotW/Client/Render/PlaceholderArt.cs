@@ -28,6 +28,7 @@ namespace HotW.Client
             public Color32 WeaponColor = C(0.75f, 0.75f, 0.78f);
             public int Hat; // 0 none, 1 hood, 2 pointed hat, 3 crown, 4 helmet, 5 brimmed hat, 6 cap
             public bool Beard, Hunched, Snout, Robe, Apron, GlowEyes;
+            public MeleeStyle Claws;
         }
 
         const int HatNone = 0, HatHood = 1, HatPointed = 2, HatCrown = 3, HatHelmet = 4, HatBrim = 5, HatCap = 6;
@@ -49,13 +50,13 @@ namespace HotW.Client
             return new Color32((byte)Mathf.Clamp(c.r * k, 0f, 255f), (byte)Mathf.Clamp(c.g * k, 0f, 255f), (byte)Mathf.Clamp(c.b * k, 0f, 255f), c.a);
         }
 
-        public static SpriteSet Get(string key, int faction, bool directional)
+        public static SpriteSet Get(string key, int faction, bool directional, int gun = 0)
         {
-            string id = key + "_" + faction + (directional ? "_d" : "");
+            string id = key + "_" + faction + (directional ? "_d" : "") + (gun == 0 ? "" : "_gun" + gun);
             SpriteSet set;
             if (Cache.TryGetValue(id, out set) && set != null) return set;
             int cols = directional ? 8 : 2;
-            Painter p = PaintSheet(key, faction, directional);
+            Painter p = PaintSheet(key, faction, directional, gun);
             Texture2D tex = ToTexture(p.Pixels, cols * Cell, Rows * Cell, "Placeholder " + key);
             set = ScriptableObject.CreateInstance<SpriteSet>();
             set.name = "Placeholder " + id;
@@ -84,10 +85,11 @@ namespace HotW.Client
             return set;
         }
 
-        static Painter PaintSheet(string key, int faction, bool directional)
+        static Painter PaintSheet(string key, int faction, bool directional, int gun = 0)
         {
             int cols = directional ? 8 : 2;
             Painter p = new Painter(cols * Cell, Rows * Cell);
+            p.Gun = gun;
             for (int row = 0; row < Rows; row++)
             {
                 for (int col = 0; col < cols; col++)
@@ -329,11 +331,12 @@ namespace HotW.Client
                     l.GlowEyes = true;
                     l.WeaponColor = C(0.6f, 0.3f, 0.75f);
                     if (key == "hollowking") { l.Hat = HatCrown; l.Robe = true; l.Accent = C(0.75f, 0.65f, 0.3f); l.Body = C(0.4f, 0.15f, 0.48f); }
-                    else if (key == "husk") l.Hunched = true;
+                    else if (key == "husk") { l.Hunched = true; l.Claws = MeleeStyle.Rake; }
                     else if (key == "hollowgunner") l.Hat = HatBrim;
                     else { l.Hat = HatHood; l.Robe = true; }
                     break;
                 case "ghoul":
+                    l.Claws = MeleeStyle.Scratch;
                     l.Skin = C(0.55f, 0.62f, 0.5f);
                     l.Body = C(0.32f, 0.3f, 0.22f);
                     l.BodyDark = C(0.22f, 0.2f, 0.15f);
@@ -344,6 +347,7 @@ namespace HotW.Client
                     l.Hunched = true;
                     break;
                 case "werewolf":
+                    l.Claws = MeleeStyle.Scratch;
                     l.Skin = C(0.45f, 0.33f, 0.22f);
                     l.Body = C(0.4f, 0.29f, 0.19f);
                     l.BodyDark = C(0.3f, 0.21f, 0.14f);
@@ -548,7 +552,23 @@ namespace HotW.Client
                 {
                     case SpriteSet.RowFirearm:
                         p.ClothRect(8, yT + 4, 4, 2, sleeve);
-                        p.Rect(2, yT + 4, 7, 2, dark);
+                        if (p.Gun == WickedMotion.Rifle)
+                        {
+                            p.Rect(2, yT + 5, 10, 1, dark);
+                            p.Rect(4, yT + 4, 3, 2, C(0x99502C));
+                            p.Rect(7, yT + 4, 4, 2, dark);
+                            p.Rect(11, yT + 3, 3, 2, C(0x773D23));
+                            p.Line(8, yT + 4, 7, yT + 1, dark);
+                            p.Px(6, yT + 1, dark);
+                        }
+                        else if (p.Gun == WickedMotion.Smg)
+                        {
+                            p.Rect(2, yT + 5, 2, 1, dark);
+                            p.Rect(4, yT + 4, 6, 3, dark);
+                            p.Line(4, yT + 6, 9, yT + 6, C(0x6D6766));
+                            p.Line(7, yT + 4, 10, yT + 1, dark);
+                        }
+                        else p.Rect(2, yT + 4, 7, 2, dark);
                         p.Rect(8, yT + 3, 2, 1, dark);
                         p.Px(7, yT + 4, hand);
                         if (frame == 1)
@@ -603,12 +623,37 @@ namespace HotW.Client
             // Front or back view: arms at both sides; the weapon is in the right hand
             // (the viewer's left from the front; mirrored from behind).
             int lx = tx - 2, rx = tx + tw;
+            // Single-view claw users mirror the raised and extended paw with the rest of the body.
+            if (row == SpriteSet.RowMelee && l.Claws != MeleeStyle.Swing)
+            {
+                bool down = l.Claws == MeleeStyle.Rake;
+                int x = rx + (frame == 0 ? 1 : 3);
+                int y = yT + (frame == 0 ? (down ? 11 : 7) : (down ? 1 : 4));
+                p.ClothRect(lx, yT+2, 2, 5, sleeve);
+                p.Rect(lx, yT+1, 2, 2, hand);
+                p.Line(rx-1,yT+6,x,y,sleeve);
+                p.Line(rx,yT+5,x,y-1,sleeve);
+                p.Rect(x-1,y-1,3,3,hand);
+                for (int i=-1; i<=1; i++) p.Px(x+2+(i==0?1:0),y+i,C(0xE2CA9A));
+                return;
+            }
             switch (row)
             {
                 case SpriteSet.RowFirearm:
                     p.ClothRect(lx + 1, yT + 3, 2, 4, sleeve);
                     p.ClothRect(rx - 1, yT + 3, 2, 4, sleeve);
-                    p.Rect(10, yT + 2, 4, 3, dark);
+                    if (p.Gun == WickedMotion.Smg)
+                    {
+                        p.Line(6, yT + 1, 11, yT + 6, dark);
+                        p.Line(7, yT + 1, 12, yT + 6, dark);
+                        p.Line(9, yT + 2, 12, yT + 5, C(0x615B5E));
+                    }
+                    else if (p.Gun == WickedMotion.Rifle)
+                    {
+                        p.Rect(10, yT + 1, 3, 6, C(0x814527));
+                        p.Rect(11, yT, 1, 8, dark);
+                    }
+                    else p.Rect(10, yT + 2, 4, 3, dark);
                     if (!back) p.Px(11, yT + 3, C(0.4f, 0.4f, 0.42f));
                     if (frame == 1 && !back)
                     {
@@ -788,6 +833,7 @@ namespace HotW.Client
             readonly int _w;
             int _ox, _oy;
             public bool Mirror;
+            public int Gun;
             /// <summary>Pixels painted while set are clothing.</summary>
             public bool Cloth;
 

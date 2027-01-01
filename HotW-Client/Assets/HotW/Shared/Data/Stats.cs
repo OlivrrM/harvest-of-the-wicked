@@ -4,7 +4,7 @@ using System.Text;
 namespace HotW.Shared
 {
     /// <summary>
-    /// The six character stats. Every level adds one point to each. Weapon stats also grow by dealing damage
+    /// The nine character stats. Every level adds one point to each. Weapon stats also grow by dealing damage
     /// with their weapon type, Lifeblood by special rewards, and equipment adds bonuses on top.
     /// </summary>
     public static class StatId
@@ -15,14 +15,20 @@ namespace HotW.Shared
         /// <summary>Melee: tier requirement and the energy spent by dashing.</summary>
         public const int Finesse = 2;
         /// <summary>Firearms: tier requirement and how quickly and how far aiming narrows the shot arc.</summary>
-        public const int Deadeye = 3;
-        /// <summary>+0.5% movement speed per point.</summary>
+        public const int Precision = 3;
+        /// <summary>+1% movement speed per point.</summary>
         public const int Quickness = 4;
-        /// <summary>-0.5% incoming damage per point.</summary>
+        /// <summary>-1% incoming damage per point.</summary>
         public const int Hardiness = 5;
-        public const int Count = 6;
+        /// <summary>Flat damage added to weapon attacks.</summary>
+        public const int Lethality = 6;
+        /// <summary>Shortens melee and bolt cooldowns and orb cast time.</summary>
+        public const int Haste = 7;
+        /// <summary>Extra health per second out of combat.</summary>
+        public const int Revitalization = 8;
+        public const int Count = 9;
 
-        static readonly string[] Names = { "Lifeblood", "Invocation", "Finesse", "Deadeye", "Quickness", "Hardiness" };
+        static readonly string[] Names = { "Lifeblood", "Invocation", "Finesse", "Precision", "Quickness", "Hardiness", "Lethality", "Haste", "Revitalization" };
 
         public static string Name(int stat)
         {
@@ -35,19 +41,19 @@ namespace HotW.Shared
             switch (t)
             {
                 case WeaponType.Melee: return Finesse;
-                case WeaponType.Firearm: return Deadeye;
+                case WeaponType.Firearm: return Precision;
                 case WeaponType.Orb: return Invocation;
                 default: return -1;
             }
         }
 
-        /// <summary>The weapon type a stat governs (None for Lifeblood, Quickness and Hardiness).</summary>
+        /// <summary>The weapon type a stat governs (None for non-weapon stats).</summary>
         public static WeaponType WeaponFor(int stat)
         {
             switch (stat)
             {
                 case Finesse: return WeaponType.Melee;
-                case Deadeye: return WeaponType.Firearm;
+                case Precision: return WeaponType.Firearm;
                 case Invocation: return WeaponType.Orb;
                 default: return WeaponType.None;
             }

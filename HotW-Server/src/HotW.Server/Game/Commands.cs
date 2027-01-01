@@ -73,8 +73,9 @@ public static class Commands
     {
         "Admin commands:",
         "  /give <item> [count]",
+        "  /corpse, /testitem <id>   F3 animation tests",
         "  /equip <item> - wear it at once",
-        "  /unequip <weapon|armour|hat|chain> - take it off",
+        "  /unequip <weapon|armour|ability|chain> - take it off",
         "  /place <item> <dx> <dz> - put a wall, door or torch next to you",
         "  /chop - fell the nearest tree, leaving a stump",
         "  /buildinghp <percent> - set the nearest building's health (fire below 50)",
@@ -214,6 +215,42 @@ public static class Commands
         Log.Info($"Admin {s.Name}: {text}");
         switch (cmd)
         {
+            case "resetmyprogress":
+                if(rest.Length!=0)return;
+                long now=Environment.TickCount64;
+                if(p.ResetRequestedAt==0 || now-p.ResetRequestedAt>7000)
+                {
+                    p.ResetRequestedAt=now;
+                    s.Notice("Erase ALL characters, storage, rewards and local cartridge progress? Ctrl + Delete again within 7s.",NoticeKind.Warning);
+                }
+                else if(now-p.ResetRequestedAt>=450) server.ResetOwnProgress(s);
+                return;
+            case "corpse":
+            {
+                // No NPC death, rewards or kill credit. Use a fresh, normally expiring drop.
+                inst.DropBag(p.X, p.Z, p.Space, new List<ItemStack> { ItemStack.Of(Items.LightAmmo, 1) },
+                    0, fresh: true, corpse: true);
+                s.System("Remains spawned. Step aside to inspect them.");
+                return;
+            }
+            case "arcade":
+            {
+                var house = Arcade.House(inst.Layout.Buildings);
+                if (house == null || house.Destroyed || house.OnFire) { s.System("The console house is unavailable."); return; }
+                Arcade.Television(house, out int tvX, out int tvZ);
+                int turn = HouseStyle.Turns(house);
+                inst.AdminTeleport(p, tvX + .5f + (turn < 2 ? 1 : -1),
+                    tvZ + .5f + (turn == 0 || turn == 3 ? 1 : -1));
+                return;
+            }
+            case "testitem":
+            {
+                ItemDef item = ushort.TryParse(rest, out ushort key) ? Items.Get(key) : null;
+                if (item == null || item.NpcOnly) { s.System("Choose a player item."); return; }
+                ItemStack stack = new(item.Id, 1, (ushort)item.AmmoCapacity);
+                s.System(inst.Insert(p, stack).IsEmpty ? $"Added {item.Name}." : "Inventory full. Free a slot or add a bag.");
+                return;
+            }
             case "give":
             {
                 if (parts.Length < 2)
@@ -250,7 +287,7 @@ public static class Commands
                 ItemDef d = rest.Length == 0 ? null : (ushort.TryParse(rest, out ushort eid) ? Items.Get(eid) : Items.FindByName(rest));
                 if (d == null)
                 {
-                    s.System("Usage: /equip <item name or id> (a weapon, armour, hat or chain)");
+                    s.System("Usage: /equip <item name or id> (a weapon, armour, ability item or chain)");
                     return;
                 }
                 if (!inst.AdminEquip(p, d))
@@ -267,13 +304,13 @@ public static class Commands
                 {
                     "weapon" => InventoryLayout.Weapon,
                     "armour" or "armor" => InventoryLayout.Armour,
-                    "hat" => InventoryLayout.Hat,
+                    "ability" => InventoryLayout.Ability,
                     "chain" => InventoryLayout.Chain,
                     _ => -1
                 };
                 if (slot < 0)
                 {
-                    s.System("Usage: /unequip weapon|armour|hat|chain");
+                    s.System("Usage: /unequip weapon|armour|ability|chain");
                     return;
                 }
                 s.System(inst.AdminUnequip(p, slot) ? "Taken off and put in your bags." : "Nothing is worn there.");
@@ -358,14 +395,15 @@ public static class Commands
                     return;
                 }
                 int faction = def.Faction != 0 ? def.Faction : FactionId.Hollow;
+                int spawned = 0;
                 for (int i = 0; i < count; i++)
                 {
                     float a = i * 2.4f;
                     float x = p.X + MathF.Cos(a) * 3f, z = p.Z + MathF.Sin(a) * 3f;
-                    if (Collision.Overlaps(inst.Map, x, z, def.Radius, faction)) { x = p.X; z = p.Z; }
-                    inst.SpawnNpc(def.Id, faction, x, z, null);
+                    if (Collision.Overlaps(inst.Map, x, z, Math.Max(def.Radius, def.RadiusTo), faction)) { x = p.X; z = p.Z; }
+                    if (inst.SpawnNpc(def.Id, faction, x, z, null) != null) spawned++;
                 }
-                s.System($"Spawned {count} x {def.Name}.");
+                s.System($"Spawned {spawned} x {def.Name}.");
                 return;
             }
             case "tp":
@@ -418,7 +456,7 @@ public static class Commands
                 WeaponType t = parts[1].ToLowerInvariant() switch
                 {
                     "melee" or "finesse" => WeaponType.Melee,
-                    "firearm" or "gun" or "deadeye" => WeaponType.Firearm,
+                    "firearm" or "gun" or "precision" => WeaponType.Firearm,
                     "orb" or "invocation" => WeaponType.Orb,
                     _ => WeaponType.None
                 };

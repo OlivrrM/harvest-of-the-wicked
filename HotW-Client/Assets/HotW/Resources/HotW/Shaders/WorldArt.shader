@@ -64,6 +64,7 @@ Shader "HotW/WorldArt"
             sampler2D _HotWDitherTex;
             float _HotWBlendSoft;
             float _HotWBlendRelief;
+            #include "NightMist.cginc"
             float4 _HotWFog;        // x: where it starts (tiles), y: 1 / (end - start), z: strength, w: height lift
             float4 _HotWFogCentre;  // xy: the player's position
             float _HotWFade;
@@ -125,7 +126,9 @@ Shader "HotW/WorldArt"
 
             fixed4 frag (v2f i) : SV_Target
             {
-                float2 auv = i.rect.xy + frac(i.uv) * abs(i.rect.zw);
+                // In the house atlas, -2 selects the plain oak counterpart at dusk.
+                float2 uv = i.uv + i.extra.gb * step(i.extra.r, -1.5) * step(0.5, _HotWGrade.w);
+                float2 auv = i.rect.xy + frac(uv) * abs(i.rect.zw);
                 fixed4 tex = tex2D(_HotWAtlas, auv);
                 fixed4 mask = tex2D(_HotWMaskAtlas, auv);
                 // Animated water: the same texel of the current frame of the water sheet.
@@ -179,6 +182,9 @@ Shader "HotW/WorldArt"
                 float off = mask.a * saturate(0.5 - (_HotWGrade.z - mask.b) * 16.0);
                 fixed glass = dot(tex.rgb, fixed3(0.299, 0.587, 0.114));
                 tex.rgb = lerp(tex.rgb, (0.07 + 0.32 * glass) * fixed3(0.86, 0.94, 1.12), off);
+                // Suppress only warm painted light between the blinds. Keep the sill and wallpaper.
+                float blinds = saturate(1.0 - abs(i.extra.r + 1.0)) * _HotWGrade.w;
+                tex.rgb = lerp(tex.rgb, glass * fixed3(.19,.22,.31), blinds * saturate((tex.r - tex.b - .16) * 5.0));
                 float2 px = i.sp.xy / max(i.sp.w, 0.0001) * _ScreenParams.xy;
                 float bayer = Bayer2(px * 0.5) * 0.25 + Bayer2(px);
                 clip(_HotWFade - bayer - 0.03);
@@ -197,6 +203,7 @@ Shader "HotW/WorldArt"
                 float fog = saturate((fd - _HotWFog.x) * _HotWFog.y);
                 fog = fog * fog * (3.0 - 2.0 * fog) * _HotWFog.z;
                 col *= 1.0 - fog * (1.0 - 0.5 * emissive);
+                col = NightMist(col,i.wp,_HotWFogCentre.xy,light.a*(1.0-.85*emissive),light.rgb);
                 return fixed4(col, 1.0);
             }
             ENDCG

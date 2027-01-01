@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Read the unmodified game catalogue so edits can be compared with their original values. -->
+    <Compile Include="../../../HotW-Client/Assets/HotW/Shared/**/*.cs"
+             Exclude="../../../HotW-Client/Assets/HotW/Shared/Data/DesignedContent.cs" />
+  </ItemGroup>
+</Project>

@@ -242,7 +242,10 @@ public sealed class GameServer : INetHandler
                     case ListInstancesMsg: SendInstanceList(s); break;
                     case JoinInstanceMsg j: OnJoinInstance(s, j.InstanceId); break;
                     case CreateCharacterMsg: OnCreateCharacter(s); break;
-                    case EnterWorldMsg: OnEnterWorld(s); break;
+                    case EnterWorldMsg enter:
+                        if (enter.DebugWicked) RespawnWicked(s);
+                        else OnEnterWorld(s);
+                        break;
                     case TransferCharacterMsg t: OnTransfer(s, t); break;
                     case LogoutMsg: Logout(s); break;
                 }
@@ -260,12 +263,14 @@ public sealed class GameServer : INetHandler
         if (p == null || inst == null) return;
         switch (m)
         {
+            case EnterWorldMsg { DebugWicked: true }: RespawnWicked(s); break;
+            case CartridgeMsg cm: inst.CartridgeInput(p, cm); break;
             case InputMsg im: inst.QueueInput(p, im.Input); break;
             case InteractMsg i: inst.Interact(p, i.TargetId); break;
             case InventoryMoveMsg mv: inst.MoveItem(p, mv.From, mv.To); break;
             case PlaceBlockMsg pb: inst.PlaceBlock(p, pb.X, pb.Z, pb.Slot); break;
             case UseAbilityMsg ab: inst.UseAbility(p, ab.X, ab.Z); break;
-            case DialogChoiceMsg dc: inst.DialogChoice(p, dc.NpcId, dc.Option); break;
+            case DialogChoiceMsg dc: inst.DialogChoice(p, dc.NpcId, dc.Option, dc.Revision, dc.Target); break;
             case ChatSendMsg chat: Commands.Chat(this, inst, p, chat.Text); break;
             case LeaveWorldMsg: ReturnToMenu(s, null, false); break;
             case LogoutMsg: Logout(s); break;
@@ -518,6 +523,46 @@ public sealed class GameServer : INetHandler
         Log.Info($"{s.Account.Username} entered {inst.Name} as {c.Name} ({Factions.NameOf(c.Faction)}, level {c.Level})");
     }
 
+    // Admin shortcut for this realm only. No death loot, account wipe or duplicate starter kit.
+    void RespawnWicked(Session s)
+    {
+        Instance inst = s.Selected;
+        if (!s.IsAdmin || inst == null || s.Account == null) return;
+        if (inst.ResetPending || inst.IsEliminated(FactionId.Wicked))
+        {
+            s.Error("The Wicked are unavailable in this realm.");
+            return;
+        }
+        LeaveWorld(s);
+        var roster = Characters.GetRoster(s.Account, inst);
+        roster.ActiveFaction = FactionId.Wicked;
+        if (!roster.Characters.TryGetValue(FactionId.Wicked, out var c))
+        {
+            string error = Characters.CreateCharacter(s.Account, inst);
+            if (error != null) { s.Error(error); return; }
+        }
+        else
+        {
+            // A dead character still uses the usual revival rules on entry.
+            c.HasPosition = false;
+            c.Hp = 0;
+        }
+        OnEnterWorld(s);
+        Accounts.MarkDirty(s.Account);
+    }
+
+    internal void ResetOwnProgress(Session s)
+    {
+        if (!s.IsAdmin || s.State!=SessionState.InWorld || s.Player==null || s.Selected==null) return;
+        LeaveWorld(s);
+        AccountRecord account=s.Account;
+        account.Rosters.Clear();
+        account.Bank = new();
+        account.PendingRewards.Clear();
+        account.Victories=0;
+        ReturnToMenu(s,"Progress reset. Create a fresh character.",true);
+    }
+
     void LeaveWorld(Session s)
     {
         if (s.State != SessionState.InWorld || s.Player == null) return;
@@ -586,7 +631,8 @@ public sealed class GameServer : INetHandler
             if (!a.Rosters.TryGetValue(inst.Id, out RosterRecord r) || r.Generation != inst.Generation) continue;
             if (!r.Characters.ContainsKey(winner)) continue;
             a.PendingRewards.Add(new ItemRecord { Id = Items.VictorsBanner, Count = 1 });
-            a.PendingRewards.Add(ItemRecord.From(Loot.RandomWeapon(rng, 3)));
+            ItemStack weapon = Loot.RandomWeapon(rng, 3);
+            if (!weapon.IsEmpty) a.PendingRewards.Add(ItemRecord.From(weapon));
             a.Victories++;
             Accounts.MarkDirty(a);
             n++;

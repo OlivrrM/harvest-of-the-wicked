@@ -1,4 +1,5 @@
 using HotW.Server.Data;
+using HotW.Server.World;
 using HotW.Shared;
 
 namespace HotW.Server.Game;
@@ -13,6 +14,7 @@ public sealed partial class Instance
         {
             Session = s,
             Character = c,
+            PendingDollars = c.PendingDollars,
             Roster = roster,
             TypeId = EntityTypes.Player,
             Def = EntityTypes.Get(EntityTypes.Player),
@@ -39,11 +41,12 @@ public sealed partial class Instance
         p.Sim.Mana = Balance.ResourceMax(p.Stats[StatId.Invocation]);
         p.Sim.Finesse = Balance.ResourceMax(p.Stats[StatId.Finesse]);
         p.LookArmour = p.ArmourId;
-        p.LookHat = p.HatId;
+        p.LookWeapon = p.WeaponStack.Id;
 
         float x = Layout.PlayerSpawnX[c.Faction], z = Layout.PlayerSpawnZ[c.Faction];
         bool wokeInMedic = false;
-        if (c.HasPosition && c.WorldVersion == State.GeneratorVersion && ValidPosition(c.X, c.Z, p.Radius, p.Faction))
+        if (c.HasPosition && (c.WorldVersion == State.GeneratorVersion ||
+            (c.X < Layout.MainWidth && WorldGenerator.SameOutdoors(c.WorldVersion, State.GeneratorVersion))) && ValidPosition(c.X, c.Z, p.Radius, p.Faction))
         {
             x = c.X;
             z = c.Z;
@@ -60,7 +63,11 @@ public sealed partial class Instance
         p.Sim.Z = z;
         p.Sim.Facing = -MathF.PI / 2f;
         p.Space = SpaceAt(x, z);
-        foreach (ItemStack st in loose) AddStack(p, st);
+        foreach (ItemStack st in loose)
+        {
+            if (st.Id == Items.Dollars) p.PendingDollars += st.Count;
+            else AddStack(p, st);
+        }
         UpdatePlayerContext(p);
         AddEntity(p);
 
@@ -70,7 +77,7 @@ public sealed partial class Instance
             InstanceName = Name,
             Width = Map.Width,
             Height = Map.Height,
-            MainWidth = Layout.MainWidth,
+            MainWidth = Layout.MainWidth, Grid=_power,
             MyEntityId = p.Id,
             MyFaction = (byte)p.Faction,
             ServerTime = Time,
@@ -86,6 +93,8 @@ public sealed partial class Instance
         s.Send(BuildFactionState());
         SendStats(p);
         SendInventory(p);
+        if (p.PendingDollars > 0)
+            s.Notice($"${p.PendingDollars} from old stacks will return as you make room in your bags.", NoticeKind.Warning);
         SendPlayerState(p);
         BroadcastChat(ChatChannel.System, "", 0, $"{p.Name} of {Factions.NameOf(p.Faction)} entered the realm.");
         if (wokeInMedic)
@@ -162,6 +171,13 @@ public sealed partial class Instance
                 }
             }
         }
+        // Repair old saves where the default bag could be taken off.
+        if (p.Inv[InventoryLayout.Bag1].Id != Items.Bag)
+        {
+            // A legacy character may have equipped a different bag here. Keep it accessible.
+            if (!p.Inv[InventoryLayout.Bag1].IsEmpty) loose.Add(p.Inv[InventoryLayout.Bag1]);
+            p.Inv[InventoryLayout.Bag1] = ItemStack.Of(Items.Bag, 1);
+        }
         c.Weapon = null;
         c.Inventory = null;
         // Anything in a slot that cannot hold it goes back into the bags (containers come first, so their
@@ -170,6 +186,20 @@ public sealed partial class Instance
         {
             ItemStack st = p.Inv[i];
             if (st.IsEmpty) continue;
+            // Keep the original pocket. Repack the excess after validating every container.
+            if (st.Id == Items.Dollars && st.Count > st.Def.MaxStack)
+            {
+                p.PendingDollars += st.Count - st.Def.MaxStack;
+                st.Count = (ushort)st.Def.MaxStack;
+                p.Inv[i] = st;
+            }
+            // Convert the old oversized magazines into real reserve stacks once.
+            if (st.Def?.Weapon == WeaponType.Firearm && st.Ammo > st.Def.AmmoCapacity)
+            {
+                loose.Add(ItemStack.Of(Items.AmmoItemFor(st.Def.Ammo), st.Ammo - st.Def.AmmoCapacity));
+                st.Ammo = (ushort)st.Def.AmmoCapacity;
+                p.Inv[i] = st;
+            }
             bool fits = InventoryLayout.IsItemSlot(i) ? InventoryLayout.ItemSlotOpen(p.Inv, i) : InventoryLayout.Accepts(i, st.Def);
             if (fits) continue;
             p.Inv[i] = new ItemStack();
@@ -200,6 +230,7 @@ public sealed partial class Instance
     {
         CharacterRecord c = p.Character;
         c.Level = p.Level;
+        c.PendingDollars = p.PendingDollars;
         c.Slots = new ItemRecord[InventoryLayout.Total];
         for (int i = 0; i < p.Inv.Length; i++) c.Slots[i] = ItemRecord.From(p.Inv[i]);
         c.Weapon = null;
@@ -249,9 +280,15 @@ public sealed partial class Instance
             if (p.Removed || !p.Alive) continue;
             // One input per tick keeps the simulation in lockstep with the client's prediction. A client
             // that fell behind (lag spike) is allowed to catch up a little faster.
+            if (p.Inputs.Count == 0) CheckWire(p, p.X, p.Z);
             int budget = p.Inputs.Count > 6 ? 2 : 1;
             for (int i = 0; i < budget && p.Inputs.Count > 0 && p.Alive && !p.Removed; i++)
+            {
+                float x=p.X, z=p.Z;
+                int space=p.Space;
                 StepPlayer(p, p.Inputs.Dequeue(), dt);
+                if (p.Space==space) CheckWire(p,x,z);
+            }
         }
     }
 
@@ -274,14 +311,16 @@ public sealed partial class Instance
         p.Ctx.UsesResources = true;
         p.Ctx.ManaMax = Balance.ResourceMax(p.Stats[StatId.Invocation]);
         p.Ctx.FinesseMax = Balance.ResourceMax(p.Stats[StatId.Finesse]);
-        p.Ctx.Deadeye = p.Stats[StatId.Deadeye];
+        p.Ctx.Precision = p.Stats[StatId.Precision];
+        p.Ctx.Haste = p.Stats[StatId.Haste];
+        p.Ctx.Quickness = p.Stats[StatId.Quickness];
         p.Ctx.Seed = p.Id;
-        p.Ctx.MoveSpeed = PlayerMoveSpeed(p) * (p.SlowTimer > 0f ? Balance.OrbSlowMultiplier : 1f);
+        p.Ctx.MoveSpeed = PlayerMoveSpeed(p) * (p.SlowTimer > 0f ? Balance.ProjectileSpeedFactor(p.Ctx.Quickness) : 1f);
     }
 
-    /// <summary>Walking speed from Quickness, plus a chain's haste while it lasts.</summary>
+    /// <summary>Walking speed from Quickness, before temporary slows.</summary>
     public float PlayerMoveSpeed(PlayerEntity p) =>
-        Balance.MoveSpeedFor(p.Stats[StatId.Quickness]) * (Time < p.HasteUntil ? Balance.HasteMultiplier : 1f);
+        Balance.MoveSpeedFor(p.Stats[StatId.Quickness]);
 
     void StepPlayer(PlayerEntity p, PlayerInput input, float dt)
     {
@@ -290,7 +329,13 @@ public sealed partial class Instance
         float ox = p.X, oz = p.Z;
         p.Events.Clear();
         PlayerSim.Step(ref p.Sim, input, p.Ctx, dt, p.Events);
+        MeleeSwing oldSwing = p.Swing;
         HandleSimEvents(p, ox, oz);
+        if (p.Swing != null && p.Swing != oldSwing && p.Swing.Weapon.IsTool)
+        {
+            p.Swing.PointerRange = input.AimDistance / 64f;
+            p.Swing.Trunk = MeleeSim.TreeTarget(Map,p.X,p.Z,p.Swing.Aim,p.Swing.Range);
+        }
         if (p.Removed || !p.Alive) return;
         _grid.Update(p);
         CheckTriggers(p);
@@ -337,12 +382,8 @@ public sealed partial class Instance
         foreach (PlayerEntity p in Players)
         {
             if (!p.Alive) continue;
+            if (p.Sim.ReloadLeft > 0) TickReload(p, dt);
             if (p.SlowTimer > 0f) p.SlowTimer = MathF.Max(0f, p.SlowTimer - dt);
-            if (p.HasteUntil > 0 && Time >= p.HasteUntil)
-            {
-                p.HasteUntil = -1;
-                p.StatsDirty = true;
-            }
             if (p.CivState != CivilianState.Civilian)
             {
                 p.CivTimer -= dt;
@@ -354,9 +395,9 @@ public sealed partial class Instance
                     p.Session.Notice("You have kept the peace: you are a civilian again.");
                 }
             }
-            if (p.Hp < p.MaxHp && Time - p.LastDamagedAt >= Balance.CombatRegenDelay)
+            if (p.Hp < p.MaxHp && Time - Math.Max(p.LastDamagedAt, p.LastAttackAt) >= Balance.CombatRegenDelay)
             {
-                double rate = Balance.RegenPerSecond + p.MaxHp * 0.01;
+                double rate = Balance.HealthRegen(p.Stats[StatId.Revitalization]);
                 p.RegenAccumulator += rate * dt;
                 if (p.RegenAccumulator >= 1)
                 {
@@ -410,7 +451,7 @@ public sealed partial class Instance
     // ------------------------------------------------------------------ progression
 
     public bool CanWield(PlayerEntity p, ItemDef d) =>
-        d != null && d.IsWeapon && !d.NpcOnly && CharacterMath.CanWield(d, p.StatFor(d.Weapon));
+        d != null && d.IsWeapon && !d.NpcOnly && CharacterMath.CanWield(d, p.StatFor(d.Weapon), p.Character.Forestry);
 
     /// <summary>Recomputes stats from level, proficiency and equipment, and the hit points and resources that follow from them.</summary>
     public void RecalcStats(PlayerEntity p)
@@ -457,6 +498,23 @@ public sealed partial class Instance
         p.StatsDirty = true;
     }
 
+    // XP can be awarded inside a combat query. Never replace the caller's list.
+    readonly List<ServerEntity> _pulseTargets = new();
+    void LevelPulse(PlayerEntity p)
+    {
+        const float radius = Balance.LevelPulseRadius;
+        QueryNear(p.X, p.Z, radius, _pulseTargets);
+        foreach (ServerEntity other in _pulseTargets)
+        {
+            if (other is not NpcEntity n || n.IsStatic || !CanHit(p,n) || !IsHostileTo(n,p)) continue;
+            float dx=n.X-p.X, dz=n.Z-p.Z;
+            if (dx*dx+dz*dz>radius*radius || !LineOfSight(p.X,p.Z,n.X,n.Z)) continue;
+            if (dx*dx+dz*dz<.000001f) dx=1;
+            Push(n,dx,dz,Balance.LevelPulsePush);
+        }
+        _pulseTargets.Clear();
+    }
+
     public void AddXp(PlayerEntity p, long amount)
     {
         if (amount <= 0 || !p.Alive) return;
@@ -477,6 +535,7 @@ public sealed partial class Instance
             p.Hp = p.MaxHp;
             p.Sim.Mana = Balance.ResourceMax(p.Stats[StatId.Invocation]);
             p.Sim.Finesse = Balance.ResourceMax(p.Stats[StatId.Finesse]);
+            LevelPulse(p);
             SendNear(new EntityActionMsg { Id = p.Id, Action = EntityActionType.LevelUp, Param = p.Level }, p.Space, p.X, p.Z, ViewRadius);
             p.Session.Notice($"Level {p.Level}! Every stat increased.", NoticeKind.Achievement);
         }
@@ -488,6 +547,7 @@ public sealed partial class Instance
         p.Level = Math.Clamp(level, 1, Balance.MaxLevel);
         p.Character.Level = p.Level;
         p.Character.Xp = 0;
+        p.Character.FuelRemainder = 0;
         RecalcStats(p);
         p.Hp = p.MaxHp;
         UpdatePlayerContext(p);
@@ -495,13 +555,21 @@ public sealed partial class Instance
 
     // ------------------------------------------------------------------ inventory
 
+    // A starter belongs to its original owner. Never merge it into a communal loot bag.
+    void DropPlayerItem(PlayerEntity p, ItemStack stack)
+    {
+        bool personal = stack.Def?.StarterOnly == true;
+        var bag = DropBag(p.X, p.Z, p.Space, new List<ItemStack> { stack }, 0, fresh: personal);
+        if (personal) bag.ReservedFor = p.Session.Name;
+    }
+
     /// <summary>Adds items to the inventory; whatever does not fit is dropped at the player's feet.</summary>
     public void AddStack(PlayerEntity p, ItemStack s)
     {
         ItemStack rest = Insert(p, s);
         if (!rest.IsEmpty)
         {
-            DropBag(p.X, p.Z, p.Space, new List<ItemStack> { rest }, 0);
+            DropPlayerItem(p, rest);
             p.Session.Notice("Your bags are full; the rest was dropped at your feet.", NoticeKind.Warning);
         }
     }
@@ -534,20 +602,7 @@ public sealed partial class Instance
     {
         ItemDef d = s.Def;
         if (d == null || s.IsEmpty) return new ItemStack();
-        // A bag or pouch belt picked up while its kind of slot is free is put on straight away.
-        if (d.IsContainer)
-        {
-            int first = d.IsBelt ? InventoryLayout.Belt1 : InventoryLayout.Bag1;
-            for (int c = first; c < first + 2 && s.Count > 0; c++)
-            {
-                if (!p.Inv[c].IsEmpty) continue;
-                p.Inv[c] = new ItemStack(s.Id, 1, 0);
-                s.Count--;
-                p.InventoryDirty = true;
-                p.Session.Notice($"You put on the {d.Name}: {d.ContainerSlots} more slots.", NoticeKind.Achievement);
-            }
-            if (s.Count == 0) return new ItemStack();
-        }
+        // Containers travel as normal items until placed in the bags window.
         if (d.Stackable)
         {
             for (int i = InventoryLayout.FirstItem; i < InventoryLayout.Total && s.Count > 0; i++)
@@ -602,14 +657,65 @@ public sealed partial class Instance
         return n;
     }
 
+    void BeginReload(PlayerEntity p)
+    {
+        ItemDef gun = UsableWeapon(p);
+        if (gun?.Weapon != WeaponType.Firearm || p.Sim.Stun > 0 || p.Sim.ReloadLeft > 0) return;
+        if (p.WeaponStack.Ammo >= gun.AmmoCapacity) { p.Session.Notice("Already fully loaded."); return; }
+        if (CountItem(p, Items.AmmoItemFor(gun.Ammo)) == 0)
+        {
+            p.Session.Notice($"No {Items.AmmoName(gun.Ammo).ToLowerInvariant()} ammo.", NoticeKind.Warning);
+            return;
+        }
+        p.Sim.Focus = 0;
+        p.Swing = null;
+        p.Sim.ReloadLeft = p.Sim.ReloadTotal = Balance.ReloadDuration(gun, p.Stats[StatId.Haste]);
+        Action(p, EntityActionType.Reload, p.Sim.Facing, p.Sim.ReloadTotal);
+    }
+
+    void CancelReload(PlayerEntity p)
+    {
+        if (p.Sim.ReloadLeft <= 0) return;
+        p.Sim.ReloadLeft = p.Sim.ReloadTotal = 0;
+        Action(p, EntityActionType.Reload, p.Sim.Facing, 0);
+    }
+
+    void TickReload(PlayerEntity p, float dt)
+    {
+        ItemDef gun = UsableWeapon(p);
+        if (gun?.Weapon != WeaponType.Firearm || p.Sim.Stun > 0) { CancelReload(p); return; }
+        p.Sim.ReloadLeft = Math.Max(0, p.Sim.ReloadLeft - dt);
+        if (p.Sim.ReloadLeft > 0) return;
+        p.Sim.ReloadTotal = 0;
+        // Recheck both the magazine and all stacks at completion. Nothing is reserved or spent up front.
+        ushort id = Items.AmmoItemFor(gun.Ammo);
+        int count = Math.Min(gun.AmmoCapacity - p.WeaponStack.Ammo, CountItem(p, id));
+        if (count > 0 && TakeItem(p, id, count)) p.WeaponStack.Ammo += (ushort)count;
+    }
+
     public void MoveItem(PlayerEntity p, int from, int to)
     {
+        if (from == InventoryLayout.Bag1 || to == InventoryLayout.Bag1) return;
         if (!p.Alive || from == to || !InventoryLayout.IsValid(from)) return;
+        if (from == InventoryLayout.Weapon && to == InventoryLayout.Reload) { BeginReload(p); return; }
         ItemStack a = p.Inv[from];
         if (a.IsEmpty) return;
         ItemDef da = a.Def;
         if (da == null) return;
         bool containerOut = InventoryLayout.IsContainerSlot(from);
+        if (to == InventoryLayout.Burn)
+        {
+            if(!InventoryLayout.IsItemSlot(from)||!InventoryLayout.ItemSlotOpen(p.Inv,from)||
+               p.Space>=0||_power.Count==0||!_power[0].InReach(p.X,p.Z)) return;
+            p.SetSlot(from,default);
+            decimal reward=da.Fuel*a.Count;
+            Feed(p,a.Id,(float)reward);
+            long units=(long)(reward*100)+p.Character.FuelRemainder;
+            p.Character.FuelRemainder=(int)(units%100);
+            AddXp(p,units/100);
+            p.Session.Notice($"+{reward:0.##} XP",NoticeKind.Achievement);
+            return;
+        }
         if (to == InventoryLayout.Drop)
         {
             if (containerOut && !InventoryLayout.ContainerEmpty(p.Inv, from))
@@ -618,7 +724,8 @@ public sealed partial class Instance
                 return;
             }
             p.SetSlot(from, new ItemStack());
-            DropBag(p.X, p.Z, p.Space, new List<ItemStack> { a }, 0);
+            DropPlayerItem(p, a);
+            p.Session.Send(new EntityActionMsg { Id = p.Id, Action = EntityActionType.GroundDrop, Angle = a.Id });
             if (InventoryLayout.IsEquip(from)) OnEquipmentChanged(p, from == InventoryLayout.Weapon);
             return;
         }
@@ -639,18 +746,8 @@ public sealed partial class Instance
                 p.Session.Notice($"The {db.Name} takes {Items.AmmoName(db.Ammo).ToLowerInvariant()} ammo.", NoticeKind.Warning);
                 return;
             }
-            int space = db.AmmoCapacity - b.Ammo;
-            if (space <= 0)
-            {
-                p.Session.Notice($"The {db.Name} is fully loaded.");
-                return;
-            }
-            int n = Math.Min(space, a.Count);
-            b.Ammo += (ushort)n;
-            a.Count -= (ushort)n;
-            p.SetSlot(to, b);
-            p.SetSlot(from, a);
-            if (to == InventoryLayout.Weapon) UpdatePlayerContext(p);
+            if (to == InventoryLayout.Weapon) BeginReload(p);
+            else p.Session.Notice("Equip the gun first.", NoticeKind.Warning);
             return;
         }
 
@@ -703,7 +800,7 @@ public sealed partial class Instance
     {
         InventoryLayout.Weapon => "Only weapons go in the weapon slot.",
         InventoryLayout.Armour => "Only armour goes in the armour slot.",
-        InventoryLayout.Hat => "Only hats go on your head.",
+        InventoryLayout.Ability => "Only active ability items go in the ability slot.",
         InventoryLayout.Chain => "Only chains go in the chain slot.",
         InventoryLayout.Bag1 or InventoryLayout.Bag2 => "Only bags go in the bag slots.",
         InventoryLayout.Belt1 or InventoryLayout.Belt2 => "Only pouch belts go in the belt slots.",
@@ -715,6 +812,11 @@ public sealed partial class Instance
         if (!d.IsWeapon)
         {
             p.Session.Notice("Only weapons go in the weapon slot.", NoticeKind.Warning);
+            return false;
+        }
+        if (d.IsTool && p.Character.Forestry < Balance.ForestryRequired(d.Tier))
+        {
+            p.Session.Notice($"You need Forestry {Balance.ForestryRequired(d.Tier)} to wield {d.Name}.", NoticeKind.Warning);
             return false;
         }
         if (!CanWield(p, d))
@@ -732,6 +834,7 @@ public sealed partial class Instance
         bool couldWield = held != null && CanWield(p, held);
         if (weaponChanged)
         {
+            CancelReload(p);
             p.Sim.CastProgress = 0f;
             p.Sim.Focus = 0f;
             p.Swing = null;
@@ -740,11 +843,11 @@ public sealed partial class Instance
         UpdatePlayerContext(p);
         if (!weaponChanged && couldWield && !CanWield(p, held))
             p.Session.Notice($"Without it you can no longer wield the {held.Name} ({Balance.StatName(held.Weapon)} {Balance.StatRequiredForTier(held.Tier)} needed).", NoticeKind.Warning);
-        if (p.ArmourId != p.LookArmour || p.HatId != p.LookHat)
+        if (p.ArmourId != p.LookArmour || p.WeaponStack.Id != p.LookWeapon)
         {
             p.LookArmour = p.ArmourId;
-            p.LookHat = p.HatId;
-            EntityLookMsg m = new() { Id = p.Id, Armour = p.LookArmour, Hat = p.LookHat };
+            p.LookWeapon = p.WeaponStack.Id;
+            EntityLookMsg m = new() { Id = p.Id, Armour = p.LookArmour, WeaponId = p.LookWeapon };
             foreach (PlayerEntity o in Players)
                 if (o == p || o.Known.Contains(p.Id)) o.Session.Send(m);
         }
@@ -779,7 +882,7 @@ public sealed partial class Instance
             return;
         }
         BlockDef bd = TileDefs.Block(d.PlacesBlock);
-        if (bd.Has(BlockFlags.Solid) && AnyEntityOnTile(x, z))
+        if (bd.Has(BlockFlags.Solid) && AnyEntityOnTile(x, z, d.PlacesBlock))
         {
             p.Session.Notice("Something is in the way.", NoticeKind.Warning);
             return;

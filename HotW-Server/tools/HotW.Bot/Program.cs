@@ -494,14 +494,15 @@ public sealed class Bot
         _ctx.Faction = _faction;
         ItemDef w = _inv != null && !_inv.Weapon.IsEmpty ? Items.Get(_inv.Weapon.Id) : null;
         _ctx.Weapon = w;
-        if (w != null && _stats != null && !CharacterMath.CanWield(w, _stats.StatFor(w.Weapon))) w = null;
+        if (w != null && _stats != null && !CharacterMath.CanWield(w, _stats.StatFor(w.Weapon), _stats.Forestry)) w = null;
         _ctx.Weapon = w;
         _ctx.HasAmmo = w == null || w.Weapon != WeaponType.Firearm || w.Ammo == AmmoType.None || _inv.Weapon.Ammo > 0;
         _ctx.MoveSpeed = (_stats != null ? _stats.MoveSpeed : Balance.PlayerSpeed);
         _ctx.UsesResources = true;
         _ctx.ManaMax = Balance.ResourceMax(_stats != null ? _stats.Invocation : 0);
         _ctx.FinesseMax = Balance.ResourceMax(_stats != null ? _stats.Finesse : 0);
-        _ctx.Deadeye = _stats != null ? _stats.Deadeye : 0;
+        _ctx.Precision = _stats != null ? _stats.Precision : 0;
+        _ctx.Haste = _stats != null ? _stats.Haste : 0;
         _ctx.Seed = _myId;
     }
 

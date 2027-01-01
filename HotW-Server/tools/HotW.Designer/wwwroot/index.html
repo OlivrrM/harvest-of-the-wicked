@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Harvest of the Wicked · Designer</title>
+<link rel="stylesheet" href="style.css"><script defer src="ranges.js"></script><script defer src="app.js"></script><script defer src="drops.js"></script><script defer src="preview.js"></script></head>
+<body>
+<header>
+ <svg class="sigil" viewBox="0 0 44 46" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2 39 19 22 44 5 19Z M5 7 22 32 39 7M22 1v42M11 27 33 11M11 11 33 27"/><path fill="currentColor" d="m22 13 6 8-6 8-6-8Z"/></svg>
+ <div><strong>Harvest of the Wicked</strong><small id="build">Content designer</small></div>
+ <div class="spacer"></div>
+ <a href="quality.html" target="_blank" rel="noopener" style="color:#dfb77b">Quality preview</a>
+ <button data-do="help" class="ghost">How to use</button>
+ <button data-do="drafts" id="review">Drafts</button>
+ <button data-do="apply" id="apply" class="gold">Apply to game</button>
+</header>
+<div id="page">
+ <nav><div class="tools"><div class="tabs"><button data-do="enemy">NPCs</button><button data-do="item">Items</button><button data-do="table">Loot tables</button></div>
+ <div class="search"><svg viewBox="0 0 20 20"><circle cx="8" cy="8" r="5.5"/><path d="m12 12 5 5"/></svg><input id="search" placeholder="Search by name or ID" aria-label="Search"></div>
+ <select id="filter" aria-label="Filter"></select>
+ <label class="check retail"><input type="checkbox" id="retailOnly" checked><span>Only show retail content</span></label></div>
+ <div id="list"></div>
+ <div class="new"><button data-do="new" class="gold" id="create">+ New NPC</button></div></nav>
+ <main><div id="title"></div><div id="sections"></div>
+ <form id="fields" autocomplete="off"></form>
+ <footer><span id="state"></span><div class="spacer"></div><button data-do="reset" id="reset">Reset</button><button data-do="save" class="gold" id="save">Save draft</button></footer></main>
+ <aside id="preview"></aside>
+</div>
+<dialog id="dialog"></dialog><div role="status" id="toast"></div>
+</body></html>

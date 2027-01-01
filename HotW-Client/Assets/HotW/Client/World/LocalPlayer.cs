@@ -28,10 +28,12 @@ namespace HotW.Client
         public bool Initialized;
         public int Hp = 1;
         public int MaxHp = 1;
+        public byte Biome;
         public float SlowTimer;
-        /// <summary>Seconds until the chain ability is ready, as of AbilityCooldownAt (Time.time).</summary>
+        /// <summary>Seconds until the equipped ability is ready, as of AbilityCooldownAt (Time.time).</summary>
         public float AbilityCooldown;
         public float AbilityCooldownAt;
+        public float AbilityDuration;
         public float RenderX, RenderZ;
         public int Corrections;
         public float LastCorrection;
@@ -97,16 +99,18 @@ namespace HotW.Client
             _ctx.HasAmmo = w == null || w.Weapon != WeaponType.Firearm || w.Ammo == AmmoType.None || PredictedAmmo > 0;
             _ctx.CanAttack = true;
             float speed = _world.Stats != null ? _world.Stats.MoveSpeed : Balance.PlayerSpeed;
-            _ctx.MoveSpeed = speed * (SlowTimer > 0f ? Balance.OrbSlowMultiplier : 1f);
             StatsMsg st = _world.Stats;
             _ctx.UsesResources = true;
             _ctx.ManaMax = Balance.ResourceMax(st != null ? st.Invocation : 0);
             _ctx.FinesseMax = Balance.ResourceMax(st != null ? st.Finesse : 0);
-            _ctx.Deadeye = st != null ? st.Deadeye : 0;
+            _ctx.Precision = st != null ? st.Precision : 0;
+            _ctx.Haste = st != null ? st.Haste : 0;
+            _ctx.Quickness = st != null ? st.Quickness : 0;
+            _ctx.MoveSpeed = speed * (SlowTimer > 0f ? Balance.ProjectileSpeedFactor(_ctx.Quickness) : 1f);
             _ctx.Seed = _world.MyId;
         }
 
-        /// <summary>Seconds left until the chain ability can be used again.</summary>
+        /// <summary>Seconds left until the equipped ability can be used again.</summary>
         public float AbilityCooldownLeft { get { return Mathf.Max(0f, AbilityCooldown - (Time.time - AbilityCooldownAt)); } }
 
         public bool IsStunned { get { return (State.Flags & PlayerSimState.FlagStunned) != 0; } }
@@ -115,8 +119,10 @@ namespace HotW.Client
         {
             Hp = m.Hp;
             MaxHp = m.MaxHp;
+            Biome = m.Biome;
             SlowTimer = m.SlowTimer;
             AbilityCooldown = m.AbilityCooldown;
+            AbilityDuration = Balance.AbilityCooldown(m.LastAbility);
             AbilityCooldownAt = Time.time;
             _serverShotSeq = m.State.ShotSeq;
             _world.Clock.Observe(m.Time);
@@ -201,6 +207,11 @@ namespace HotW.Client
                 whip = input.Whip;
             }
             PlayerInput pi = PlayerInput.Make(++_seq, mx, mz, input.AimAngle, primary, secondary, whip);
+            if (primary && !input.UsingController)
+            {
+                float dx = input.AimPoint.x-RenderX, dz = input.AimPoint.z-RenderZ;
+                pi.AimDistance = (byte)Mathf.Clamp(Mathf.RoundToInt(Mathf.Sqrt(dx*dx+dz*dz)*64),1,255);
+            }
             UpdateContext();
             PrevState = State;
             _events.Clear();

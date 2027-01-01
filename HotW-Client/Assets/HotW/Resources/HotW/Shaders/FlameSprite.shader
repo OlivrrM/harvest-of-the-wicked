@@ -20,6 +20,7 @@ Shader "HotW/FlameSprite"
             CGPROGRAM
             #pragma vertex vert
             #pragma fragment frag
+            #pragma multi_compile __ HOTW_MAW
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
@@ -58,7 +59,17 @@ Shader "HotW/FlameSprite"
 
             fixed4 frag (v2f i) : SV_Target
             {
+                #ifdef HOTW_MAW
+                // Centre each sample inside its own 4x4 sheet cell. The source
+                // alpha alone controls coverage, including the small sparks.
+                float2 count = max(1.0, floor(i.color.rg * 255.0 + 0.5));
+                float2 sheet = i.uv * 4.0;
+                float2 pixel = (floor(frac(sheet) * count) + 0.5) / count;
+                fixed4 c = tex2D(_MainTex, (floor(sheet) + pixel) * 0.25);
+                c.rgb *= half3(1.0, 0.843, 0.631);
+                #else
                 fixed4 c = tex2D(_MainTex, i.uv) * i.color;
+                #endif
                 c.a *= tex2D(_HotWLightTex, i.luv).a;
                 float fd = length(i.wp.xy - _HotWFogCentre.xy) - i.wp.z * _HotWFog.w;
                 float fog = saturate((fd - _HotWFog.x) * _HotWFog.y);

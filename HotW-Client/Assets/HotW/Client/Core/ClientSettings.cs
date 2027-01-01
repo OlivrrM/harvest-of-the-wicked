@@ -36,9 +36,10 @@ namespace HotW.Client
         public int ScreenshotCount = 1;
         public float ScreenshotEvery = 4f;
         public float QuitAfter;
-        public float StartYaw;
+        public float StartYaw, StartZoom;
         public bool ShowDebug;
 
+        public float Master=1f, Effects=1f, Environment=1f;
         public float UiScale = 1f;
         public float Zoom = 8.5f;
 
@@ -61,6 +62,9 @@ namespace HotW.Client
             s.Port = PlayerPrefs.GetInt("hotw.port", s.Port);
             s.UseWebSocket = PlayerPrefs.GetInt("hotw.ws", 0) == 1;
             s.Username = PlayerPrefs.GetString("hotw.user", "");
+            s.Master=PlayerPrefs.GetFloat("hotw.master",1);
+            s.Effects=PlayerPrefs.GetFloat("hotw.effects",1);
+            s.Environment=PlayerPrefs.GetFloat("hotw.environment",1);
             s.UiScale = PlayerPrefs.GetFloat("hotw.uiscale", 1f);
             s.Zoom = PlayerPrefs.GetFloat("hotw.zoom", s.Zoom);
 
@@ -72,7 +76,7 @@ namespace HotW.Client
             }
             else
             {
-                s.ApplyCommandLine(Environment.GetCommandLineArgs());
+                s.ApplyCommandLine(System.Environment.GetCommandLineArgs());
             }
             return s;
         }
@@ -86,6 +90,9 @@ namespace HotW.Client
                 PlayerPrefs.SetInt("hotw.ws", UseWebSocket ? 1 : 0);
             }
             PlayerPrefs.SetString("hotw.user", Username ?? "");
+            PlayerPrefs.SetFloat("hotw.master",Master);
+            PlayerPrefs.SetFloat("hotw.effects",Effects);
+            PlayerPrefs.SetFloat("hotw.environment",Environment);
             PlayerPrefs.SetFloat("hotw.uiscale", UiScale);
             PlayerPrefs.SetFloat("hotw.zoom", Zoom);
             PlayerPrefs.Save();
@@ -115,6 +122,7 @@ namespace HotW.Client
                     case "-hotw-shots": if (next != null) { ScreenshotCount = Math.Max(1, ParseInt(next, 1)); i++; } break;
                     case "-hotw-shot-every": if (next != null) { ScreenshotEvery = ParseFloat(next, ScreenshotEvery); i++; } break;
                     case "-hotw-quit-after": if (next != null) { QuitAfter = ParseFloat(next, 0f); i++; } break;
+                    case "-hotw-zoom": if (next != null) { StartZoom = ParseFloat(next, 0f); i++; } break;
                     case "-hotw-yaw": if (next != null) { StartYaw = ParseFloat(next, 0f); i++; } break;
                     case "-hotw-debug": ShowDebug = true; break;
                 }

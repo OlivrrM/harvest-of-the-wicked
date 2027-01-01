@@ -16,19 +16,13 @@ public sealed partial class Instance
             if (w == null) break;
             switch (ev.Type)
             {
+                case SimEventType.Backhand:
                 case SimEventType.MeleeSwing:
                 {
-                    float dur = MeleeSim.SwingDuration(w.Cooldown);
-                    e.Swing = new MeleeSwing
-                    {
-                        Aim = ev.Angle,
-                        Duration = dur,
-                        Range = w.Range,
-                        Weapon = w,
-                        PrevAngle = MeleeSim.BladeAngle(ev.Angle, 0f)
-                    };
-                    e.LastAttackAt = Time;
-                    Action(e, EntityActionType.MeleeSwing, ev.Angle, dur);
+                    float cooldown = Balance.AttackCooldown(w, e.Ctx.Haste);
+                    if (e is NpcEntity mob)
+                        PrepareMelee(mob, ev.Angle, mob.X, mob.Z, MeleeSim.NpcWindup(cooldown));
+                    else StartSwing(e, ev.Angle, cooldown, e.X, e.Z, ev.Type == SimEventType.Backhand);
                     break;
                 }
                 case SimEventType.PistolWhip:
@@ -40,8 +34,8 @@ public sealed partial class Instance
                         Duration = Balance.WhipSwingTime,
                         Range = Balance.WhipRange,
                         Weapon = w,
-                        Whip = true,
-                        PrevAngle = MeleeSim.BladeAngle(ev.Angle, 0f)
+                        Lethality = AttackBonus(e),
+                        Whip = true
                     };
                     e.LastAttackAt = Time;
                     Action(e, EntityActionType.PistolWhip, ev.Angle, Balance.WhipSwingTime);
@@ -57,6 +51,7 @@ public sealed partial class Instance
                     Action(e, EntityActionType.DashEnd, ev.Angle, 0f);
                     break;
                 case SimEventType.Fire:
+                    if (e is NpcEntity shooter) shooter.Magazine--;
                     if (e is PlayerEntity p && w.Ammo != AmmoType.None)
                     {
                         if (p.WeaponStack.Ammo == 0) break;
@@ -69,7 +64,7 @@ public sealed partial class Instance
                     break;
                 case SimEventType.OrbBolt:
                 {
-                    int dmg = Math.Max(1, (int)MathF.Round(Roll(w) * Balance.OrbBoltDamageFraction));
+                    int dmg = Balance.OrbBoltDamage(Roll(w));
                     SpawnProjectile(e, ev, w, w.ProjectileKind, w.ProjectileSpeed, w.ProjectileRadius, w.Range, 0f, dmg, true);
                     e.LastAttackAt = Time;
                     Action(e, EntityActionType.OrbBolt, ev.Angle, 0f);
@@ -85,6 +80,21 @@ public sealed partial class Instance
         if ((e.Sim.Flags & PlayerSimState.FlagDashing) != 0 && w != null) DashHitTest(e, w, oldX, oldZ);
     }
 
+    void StartSwing(ServerEntity e, float aim, float cooldown, float x, float z, bool backhand = false)
+    {
+        ItemDef w = e.Ctx.Weapon;
+        e.Swing = new MeleeSwing
+        {
+            Aim = aim, Duration = MeleeSim.SwingDuration(cooldown), Range = w.Range,
+            Weapon = w, Lethality = AttackBonus(e), Style = w.Style, Backhand = backhand, OriginX = x, OriginZ = z
+        };
+        e.LastAttackAt = Time;
+        Action(e, backhand ? EntityActionType.Backhand : EntityActionType.MeleeSwing, aim, cooldown);
+    }
+
+    // Snapshot the flat bonus when the attack starts. A gear swap cannot change a shot in flight.
+    static int AttackBonus(ServerEntity e) => e is PlayerEntity p ? p.Stats[StatId.Lethality] : 0;
+
     int Roll(ItemDef w) => w.DamageMax > w.DamageMin ? _rng.Next(w.DamageMin, w.DamageMax + 1) : w.DamageMin;
 
     /// <summary>Tells everyone nearby (except a player who already predicted it locally) that e attacked.</summary>
@@ -94,12 +104,30 @@ public sealed partial class Instance
         SendNear(m, e.Space, e.X, e.Z, ViewRadius + 4, e.IsPlayer ? e : null);
     }
 
+    // A hit replaces the previous impulse instead of stacking automatic fire into a launch.
+    static void Push(ServerEntity target, float x, float z, float speed)
+    {
+        if (target is not (PlayerEntity or NpcEntity) || target is NpcEntity { IsStatic: true }) return;
+        float length = MathF.Sqrt(x * x + z * z);
+        target.Sim.HitSlow = Balance.HitSlowDuration;
+        if (length < .001f)
+        {
+            target.Sim.PushX = target.Sim.PushZ = 0;
+            return;
+        }
+        if (target is PlayerEntity player) speed *= Balance.HardinessMultiplier(player.Stats[StatId.Hardiness]);
+        target.Sim.PushX = x * speed / length;
+        target.Sim.PushZ = z * speed / length;
+    }
+
     // ------------------------------------------------------------------ who may hurt whom
 
     /// <summary>Players may attack anyone outside their faction. NPCs only hurt what they are actually fighting.</summary>
     bool CanHit(ServerEntity attacker, ServerEntity target)
     {
-        if (target == attacker || !target.Targetable || target.Space != attacker.Space) return false;
+        if (target == attacker || target.InFlight || !target.Targetable || target.Space != attacker.Space) return false;
+        if (target is LostCube) return attacker is NpcEntity && !target.Invulnerable;
+        if (HuntsGrub(attacker,target)) return true;
         if (!Factions.CanDamage(attacker.Faction, target.Faction)) return false;
         if (attacker is NpcEntity n) return IsHostileTo(n, target);
         return true;
@@ -107,8 +135,15 @@ public sealed partial class Instance
 
     public bool IsHostileTo(NpcEntity n, ServerEntity target)
     {
-        if (target.Faction == n.Faction || !target.Targetable) return false;
+        if (target is LostCube) return target.Targetable;
+        if (!target.Targetable) return false;
+        if (HuntsGrub(n,target)) return true;
+        if (target.Faction == n.Faction) return false;
         if (n.Aggro.ContainsKey(target.Id)) return true;
+        // A stray retaliates only against its own attackers, including during the bite sweep.
+        if (n.Def.RetaliateOnly || target.Def?.RetaliateOnly == true) return false;
+        if (EntityTypes.IsResident(n.TypeId) && Factions.IsPlayable(target.Faction))
+            return Rep.Level(n.Faction, target.Faction) == RepLevel.Hated;
         if (n.Faction == FactionId.Pests || n.Faction == FactionId.Hollow) return true;
         if (target.Faction == FactionId.Pests || target.Faction == FactionId.Hollow) return true;
         if (target is PlayerEntity p && p.IsCivilian)
@@ -127,41 +162,83 @@ public sealed partial class Instance
         {
             MeleeSwing sw = e.Swing;
             if (sw == null || e.Removed || !e.Alive) continue;
+            float previous = sw.Elapsed / sw.Duration;
             sw.Elapsed += dt;
             float t = Math.Min(1f, sw.Elapsed / sw.Duration);
-            float a1 = MeleeSim.BladeAngle(sw.Aim, t);
-            SweepEntities(e, sw, sw.PrevAngle, a1);
-            SweepTiles(e, sw, sw.PrevAngle, a1);
-            sw.PrevAngle = a1;
-            if (t >= 1f && e.Swing == sw) e.Swing = null;
+            if (sw.Trunk >= 0)
+            {
+                if (previous < .48f && t >= .48f && Map.Block[sw.Trunk] == BlockType.Tree)
+                {
+                    int x = sw.Trunk % Map.Width, z = sw.Trunk / Map.Width;
+                    if (MeleeSim.TreeTarget(Map,e.X,e.Z,sw.Aim,sw.Range) == sw.Trunk)
+                        DamageTile(x,z,e,Roll(sw.Weapon) + sw.Lethality,true);
+                }
+            }
+            else if (MeleeSim.Active(sw.Style, previous, t))
+            {
+                bool playerSwipe = e.IsPlayer && !sw.Whip && !sw.Backhand;
+                float a0 = MeleeSim.AttackAngle(sw.Style, sw.Aim, previous, playerSwipe);
+                float a1 = MeleeSim.AttackAngle(sw.Style, sw.Aim, t, playerSwipe);
+                SweepEntities(e, sw, a0, a1);
+                if (e.TypeId != EntityTypes.StrayDog && !EntityTypes.IsResident(e.TypeId)) SweepTiles(e, sw, a0, a1);
+            }
+            if (t >= 1f && e.Swing == sw)
+            {
+                if (e is NpcEntity bird && bird.TypeId == EntityTypes.DitchHeron &&
+                    sw.Weapon.Id == Items.HeronBill)
+                {
+                    if (sw.Hit.Count == 0)
+                        bird.RecoveryUntil = Math.Max(bird.RecoveryUntil, Time + .92);
+                    else if (!bird.DoublePeck)
+                    {
+                        // A single rapid follow-up. Still needs a valid target and a new painted line.
+                        bird.Sim.AttackCooldown = 0;
+                        bird.RecoveryUntil = Time + .025;
+                        bird.FollowUntil = Time + .42;
+                        bird.FollowAim = sw.Aim;
+                    }
+                }
+                e.Swing = null;
+            }
         }
     }
 
     void SweepEntities(ServerEntity e, MeleeSwing sw, float a0, float a1)
     {
-        QueryNear(e.X, e.Z, sw.Range + 1.5f, _query);
-        List<ServerEntity> hits = null;
+        // NPCs commit to the painted area. Player swipes still follow their owner.
+        float x = e.IsPlayer ? e.X : sw.OriginX, z = e.IsPlayer ? e.Z : sw.OriginZ;
+        QueryNear(x, z, sw.Range + 1.5f + BodyReach, _query);
+        List<(ServerEntity,byte)> hits = null;
         for (int i = 0; i < _query.Count; i++)
         {
             ServerEntity t = _query[i];
             if (sw.Hit.Contains(t.Id) || !CanHit(e, t)) continue;
-            if (!MeleeSim.SweepHits(e.X, e.Z, sw.Range, a0, a1, t.X, t.Z, t.Radius)) continue;
-            if (!LineOfSight(e.X, e.Z, t.X, t.Z)) continue;
+            int best=-1;
+            float nearest=float.MaxValue;
+            for (int k=0;k<=LastPart(t);k++)
+            {
+                HitCircle(t,k,out float px,out float pz,out float r);
+                if (!MeleeSim.Hits(sw.Style,x,z,sw.Range,a0,a1,px,pz,r)) continue;
+                float d=Dist(x,z,px,pz);
+                if (d>=nearest || !LineOfSight(x,z,px,pz)) continue;
+                best=k; nearest=d;
+            }
+            if (best<0) continue;
             sw.Hit.Add(t.Id);
-            (hits ??= new List<ServerEntity>()).Add(t);
+            (hits ??= new()).Add((t,(byte)best));
         }
         if (hits == null) return;
-        foreach (ServerEntity t in hits)
+        foreach (var (t,part) in hits)
         {
             if (e.Removed || !e.Alive) return;
             if (sw.Whip)
             {
-                Damage(t, e, Balance.WhipDamage(sw.Weapon), DamageFlags.Stun, WeaponType.None);
+                Damage(t, e, Balance.WhipDamage(sw.Weapon) + sw.Lethality, DamageFlags.Stun, WeaponType.None, part:part);
                 Stun(t);
             }
             else
             {
-                Damage(t, e, Roll(sw.Weapon), 0, WeaponType.Melee);
+                Damage(t, e, HuntsGrub(e,t) ? t.Hp : Roll(sw.Weapon) + sw.Lethality, 0, WeaponType.Melee, part:part);
             }
         }
     }
@@ -170,51 +247,65 @@ public sealed partial class Instance
     {
         if (sw.Whip) return;
         int r = (int)MathF.Ceiling(sw.Range) + 1;
-        int cx = (int)MathF.Floor(e.X), cz = (int)MathF.Floor(e.Z);
+        float originX = e.IsPlayer ? e.X : sw.OriginX, originZ = e.IsPlayer ? e.Z : sw.OriginZ;
+        int cx = (int)MathF.Floor(originX), cz = (int)MathF.Floor(originZ);
         for (int z = cz - r; z <= cz + r; z++)
         {
             for (int x = cx - r; x <= cx + r; x++)
             {
                 byte block = Map.BlockAt(x, z);
-                if (block == BlockType.None) continue;
+                if (block == BlockType.None || block == BlockType.Tree) continue;
                 BlockDef def = TileDefs.Block(block);
                 if (!def.Has(BlockFlags.Destructible)) continue;
                 int idx = Map.Index(x, z);
                 if (sw.HitTiles.Contains(idx)) continue;
-                if (!MeleeSim.SweepHitsTile(e.X, e.Z, sw.Range, a0, a1, x, z)) continue;
+                bool hit = block == BlockType.LumberWall
+                    ? MeleeSim.HitsBoards(Map.HitShape(x,z,false), sw.Style, originX, originZ, sw.Range, a0, a1)
+                    : MeleeSim.Hits(sw.Style, originX, originZ, sw.Range, a0, a1, x + .5f, z + .5f, .5f);
+                if (!hit) continue;
                 sw.HitTiles.Add(idx);
                 if ((block == BlockType.BuildingWall || block == BlockType.BuildingDoor) &&
                     Layout.TileToBuilding.TryGetValue(idx, out BuildingInfo struck) && !sw.HitBuildings.Add(struck.Id))
                     continue;
-                DamageTile(x, z, e, Roll(sw.Weapon), sw.Weapon.IsTool);
+                DamageTile(x, z, e, Roll(sw.Weapon) + sw.Lethality, sw.Weapon.IsTool);
             }
         }
     }
 
-    void DashHitTest(ServerEntity e, ItemDef w, float x0, float z0)
+    void DashHitTest(ServerEntity e, ItemDef w, float x0, float z0, bool lunge = false)
     {
         float x1 = e.X, z1 = e.Z;
         float mx = (x0 + x1) * 0.5f, mz = (z0 + z1) * 0.5f;
         float half = Dist(x0, z0, x1, z1) * 0.5f;
-        QueryNear(mx, mz, half + 2f, _query);
-        List<ServerEntity> hits = null;
+        QueryNear(mx, mz, half + 2f + BodyReach, _query);
+        List<(ServerEntity,byte)> hits = null;
         for (int i = 0; i < _query.Count; i++)
         {
             ServerEntity t = _query[i];
             if (e.DashHits.Contains(t.Id) || !CanHit(e, t)) continue;
-            float rr = t.Radius + e.Radius;
-            if (MathUtil.DistancePointSegmentSq(t.X, t.Z, x0, z0, x1, z1) > rr * rr) continue;
+            float first=float.MaxValue;
+            int best=-1;
+            for(int k=0;k<=LastPart(t);k++)
+            {
+                HitCircle(t,k,out float px,out float pz,out float r);
+                float rr=r+e.Radius;
+                if(MathUtil.DistancePointSegmentSq(px,pz,x0,z0,x1,z1)>rr*rr) continue;
+                float d=Dist(px,pz,x0,z0);
+                if(d<first) { best=k; first=d; }
+            }
+            if(best<0) continue;
             e.DashHits.Add(t.Id);
-            (hits ??= new List<ServerEntity>()).Add(t);
+            (hits ??= new()).Add((t,(byte)best));
         }
         if (hits == null) return;
-        foreach (ServerEntity t in hits)
+        foreach (var (t,part) in hits)
         {
             if (e.Removed || !e.Alive) return;
             t.LastDashedBy = e.Id;
             t.LastDashedAt = Time;
-            int dmg = (int)MathF.Round(Roll(w) * Balance.DashDamageMultiplier);
-            Damage(t, e, dmg, DamageFlags.Dash, WeaponType.Melee);
+            int dmg = lunge && e is NpcEntity npc ? RollSpecial(npc, EntityActionType.Lunge)
+                : (int)MathF.Round(Roll(w) * Balance.DashDamageMultiplier) + AttackBonus(e);
+            Damage(t, e, dmg, DamageFlags.Dash, WeaponType.Melee, part:part);
         }
     }
 
@@ -233,6 +324,7 @@ public sealed partial class Instance
             State = ProjectileState.Create(ev.X, ev.Z, ev.Angle, speed, range, ricochet),
             Radius = radius,
             BaseDamage = damage,
+            Lethality = AttackBonus(owner),
             Slows = slows,
             Weapon = w.Weapon,
             GunClass = w.GunClass,
@@ -269,14 +361,14 @@ public sealed partial class Instance
             for (int k = 0; k < pr.Segments.Count && !ended; k++)
             {
                 PathSegment seg = pr.Segments[k];
-                ServerEntity hit = FirstHit(pr, seg, out float hx, out float hz, out float ht);
+                ServerEntity hit = FirstHit(pr, seg, out float hx, out float hz, out float ht, out byte part);
                 if (hit != null)
                 {
                     Entities.TryGetValue(pr.OwnerId, out ServerEntity owner);
                     int dmg = ProjectileDamage(pr, seg, ht);
                     byte flags = seg.Bounces > 0 ? DamageFlags.Ricochet : (byte)0;
                     if (pr.Slows) hit.SlowTimer = Balance.OrbSlowDuration;
-                    Damage(hit, owner, dmg, flags, pr.Weapon, pr.OwnerFaction);
+                    Damage(hit, owner, dmg, flags, pr.Weapon, pr.OwnerFaction, seg.X1 - seg.X0, seg.Z1 - seg.Z0, part);
                     EndProjectile(i, pr, hx, hz, ProjectileEndReason.HitEntity);
                     ended = true;
                     break;
@@ -284,7 +376,7 @@ public sealed partial class Instance
                 if (k < pr.Impacts.Count)
                 {
                     WallImpact im = pr.Impacts[k];
-                    if (Entities.TryGetValue(pr.OwnerId, out ServerEntity owner))
+                    if (Entities.TryGetValue(pr.OwnerId, out ServerEntity owner) && !EntityTypes.IsResident(owner.TypeId))
                         DamageTile(im.TileX, im.TileZ, owner, ProjectileDamage(pr, seg, 1f), false);
                 }
             }
@@ -302,31 +394,39 @@ public sealed partial class Instance
     /// </summary>
     static int ProjectileDamage(ServerProjectile pr, PathSegment seg, float t)
     {
-        if (pr.Weapon != WeaponType.Firearm) return pr.BaseDamage;
-        return Balance.FirearmDamage(pr.BaseDamage, seg.Bounces, seg.DistAt(t), pr.GunClass);
+        int damage = pr.Weapon == WeaponType.Firearm
+            ? Balance.FirearmDamage(pr.BaseDamage, seg.Bounces, seg.DistAt(t), pr.GunClass)
+            : pr.BaseDamage;
+        return damage > 0 ? damage + pr.Lethality : 0;
     }
 
-    ServerEntity FirstHit(ServerProjectile pr, PathSegment seg, out float hx, out float hz, out float ht)
+    ServerEntity FirstHit(ServerProjectile pr, PathSegment seg, out float hx, out float hz, out float ht, out byte part)
     {
+        part=0;
         hx = seg.X1;
         hz = seg.Z1;
         ht = 1f;
         float mx = (seg.X0 + seg.X1) * 0.5f, mz = (seg.Z0 + seg.Z1) * 0.5f;
         float half = Dist(seg.X0, seg.Z0, seg.X1, seg.Z1) * 0.5f;
-        QueryNear(mx, mz, half + 1.5f, _query);
+        QueryNear(mx, mz, half + 1.5f + BodyReach, _query);
         Entities.TryGetValue(pr.OwnerId, out ServerEntity owner);
         ServerEntity best = null;
         float bestT = float.MaxValue;
         for (int i = 0; i < _query.Count; i++)
         {
             ServerEntity t = _query[i];
-            if (t.Id == pr.OwnerId || !t.Targetable || t.Space != pr.Space) continue;
-            if (!Factions.CanDamage(pr.OwnerFaction, t.Faction)) continue;
+            if (t.Id == pr.OwnerId || t.InFlight || !t.Targetable || t.Space != pr.Space) continue;
+            if (t is LostCube ? owner is not NpcEntity : !Factions.CanDamage(pr.OwnerFaction, t.Faction)) continue;
             if (owner is NpcEntity n && !IsHostileTo(n, t)) continue;
-            float tt = MathUtil.SegmentCircle(seg.X0, seg.Z0, seg.X1, seg.Z1, t.X, t.Z, t.Radius + pr.Radius);
-            if (tt < 0f || tt >= bestT) continue;
-            bestT = tt;
-            best = t;
+            for(int k=0;k<=LastPart(t);k++)
+            {
+                HitCircle(t,k,out float px,out float pz,out float r);
+                float tt=MathUtil.SegmentCircle(seg.X0,seg.Z0,seg.X1,seg.Z1,px,pz,r+pr.Radius);
+                if(tt<0f || tt>=bestT) continue;
+                bestT=tt;
+                best=t;
+                part=(byte)k;
+            }
         }
         if (best != null)
         {
@@ -347,27 +447,62 @@ public sealed partial class Instance
     // ------------------------------------------------------------------ damage and death
 
     /// <summary>Applies damage. attacker may be null (fire, admin). attackerFaction covers dead projectile owners.</summary>
-    public void Damage(ServerEntity target, ServerEntity attacker, int amount, byte flags, WeaponType weapon, int attackerFaction = -1)
+    public void Damage(ServerEntity target, ServerEntity attacker, int amount, byte flags, WeaponType weapon, int attackerFaction = -1, float impactX = 0, float impactZ = 0, byte part = 0)
     {
         if (amount <= 0 || !target.Alive || target.Removed || target.Invulnerable) return;
-        if (attacker is PlayerEntity hatter && weapon != WeaponType.None)
-        {
-            // A hat makes its own kind of weapon hit harder.
-            ItemDef hat = hatter.Equipped(InventoryLayout.Hat);
-            if (hat != null && hat.HatType == weapon && hat.DamageBonusPercent > 0)
-                amount = (int)MathF.Round(amount * (1f + hat.DamageBonusPercent / 100f));
-        }
-        else if (attacker != null && attacker.DamageMult != 1f)
-        {
+        PlayerEntity wielder = weapon == WeaponType.None ? null : attacker as PlayerEntity;
+        ItemDef chain = wielder?.Equipped(InventoryLayout.Chain);
+        if (chain?.Passive == ChainPassive.Executioner && target.Hp * 2 <= target.MaxHp)
+            amount += (int)MathF.Round(amount * Balance.PassivePercent(chain.Tier) / 100f);
+        if (attacker != null && attacker.DamageMult != 1f)
             amount = Math.Max(1, (int)MathF.Round(amount * attacker.DamageMult));
+        if (target is PlayerEntity armoured)
+        {
+            ItemDef guard = armoured.Equipped(InventoryLayout.Chain);
+            if (guard?.Passive == ChainPassive.LastStand && target.Hp * 2 <= target.MaxHp)
+                amount = Math.Max(1, amount - (int)MathF.Round(amount * Balance.PassivePercent(guard.Tier) / 100f));
+            amount = Balance.ApplyHardiness(amount, armoured.Stats[StatId.Hardiness]);
         }
-        if (target is PlayerEntity armoured) amount = Balance.ApplyHardiness(amount, armoured.Stats[StatId.Hardiness]);
         // Civilians stay civilians until they hurt one of the factions' own people.
         if (attacker is PlayerEntity aggressor && attacker != target && Factions.IsPlayable(target.Faction) && target.Faction != aggressor.Faction)
             OnHostileAct(aggressor);
+        if (part!=0 && target is NpcEntity larva && larva.Body!=null)
+            amount=Sever(larva,part,amount);
         int dealt = Math.Min(amount, target.Hp);
+        if (dealt > 0)
+        {
+            if (target is PlayerEntity hidden && hidden.VanishUntil > Time)
+            {
+                hidden.VanishUntil = 0;
+                hidden.Session.Send(new EntityActionMsg { Id=hidden.Id, Action=EntityActionType.Vanished });
+            }
+            if (target is NpcEntity frightened && frightened.FearUntil > Time && (flags & DamageFlags.Periodic) == 0)
+            {
+                frightened.FearUntil = 0;
+                frightened.NextThink = frightened.RerollMoveAt = Time;
+                Action(frightened, EntityActionType.Feared, 0, 0);
+            }
+        }
         target.Hp -= amount;
         target.LastDamagedAt = Time;
+        if (target.Alive && (attacker != null || impactX != 0 || impactZ != 0) && attacker != target)
+        {
+            if (impactX == 0 && impactZ == 0 && attacker != null)
+            {
+                impactX = target.X - attacker.X;
+                impactZ = target.Z - attacker.Z;
+            }
+            // One follow-up bonus inside the stagger window. A fresh impulse
+            // replaces the old one, so rapid hits cannot multiply it indefinitely.
+            float push = Balance.HitPushSpeed * (target.Sim.HitSlow > 0 ? Balance.FollowUpPush : 1f);
+            // The intact abdomen braces against ordinary hits. Each lost section
+            // makes the survivor easier to stagger. Ability pushes stay full strength.
+            float brace = 1f - LastPart(target) * Balance.LarvaBracePerLink;
+            Push(target, impactX, impactZ, push * brace);
+            target.Sim.HitSlow *= brace;
+        }
+        if (attacker is PlayerEntity && attacker != target) attacker.LastAttackAt = Time;
+        if (target is PlayerEntity gamer && gamer.Dialog?.EntityId == Arcade.Target) CloseDialog(gamer);
         // A faction is "in combat" while players of other factions hurt its people (population then regrows slowly).
         if (attacker is PlayerEntity && target is NpcEntity && Factions.IsPlayable(target.Faction) && attacker.Faction != target.Faction)
             _factions[target.Faction].LastAttackedAt = Time;
@@ -383,23 +518,25 @@ public sealed partial class Instance
         if (killed) target.Hp = 0;
         DamageMsg m = new()
         {
-            TargetId = target.Id,
+            TargetId = target.Id, Part = part,
             Amount = amount,
             Flags = (byte)(flags | (killed ? DamageFlags.Killed : 0)),
             SourceId = attacker != null ? attacker.Id : 0,
             TargetHp = target.Hp
         };
         SendNear(m, target.Space, target.X, target.Z, ViewRadius + 2);
-        if (killed) Kill(target, attacker, attackerFaction >= 0 ? attackerFaction : attacker != null ? attacker.Faction : FactionId.None);
+        if (killed && chain?.Passive == ChainPassive.Reap && wielder != target && wielder.Alive && !wielder.Removed)
+            Heal(wielder, wielder, Balance.ReapHeal(chain.Tier));
+        if (killed) Kill(target, attacker, attackerFaction >= 0 ? attackerFaction : attacker != null ? attacker.Faction : FactionId.None, flags);
     }
 
     void AlertAllies(NpcEntity victim, ServerEntity attacker)
     {
-        if (victim.IsPest) return;
+        if (victim.IsPest || victim.Def.RetaliateOnly) return;
         QueryNear(victim.X, victim.Z, 10f, _query);
         for (int i = 0; i < _query.Count; i++)
         {
-            if (_query[i] is NpcEntity ally && ally != victim && ally.Faction == victim.Faction && ally.Space == victim.Space && !ally.Aggro.ContainsKey(attacker.Id))
+            if (_query[i] is NpcEntity ally && ally != victim && !ally.Def.RetaliateOnly && ally.Faction == victim.Faction && ally.Space == victim.Space && !ally.Aggro.ContainsKey(attacker.Id))
             {
                 ally.Aggro[attacker.Id] = Time;
                 ally.NextThink = Math.Min(ally.NextThink, Time + 0.1);
@@ -407,7 +544,7 @@ public sealed partial class Instance
         }
     }
 
-    void Kill(ServerEntity victim, ServerEntity killer, int killerFaction)
+    void Kill(ServerEntity victim, ServerEntity killer, int killerFaction, byte cause = 0)
     {
         victim.Alive = false;
         victim.Swing = null;
@@ -415,11 +552,12 @@ public sealed partial class Instance
         if (victim.LastDashedBy != 0 && Time - victim.LastDashedAt < 5 &&
             Entities.TryGetValue(victim.LastDashedBy, out ServerEntity dasher) && dasher.Alive)
             dasher.Sim.DashCooldown = 0f;
+        if (victim is LostCube cube) { FinishCube(cube); return; }
         if (killer is PlayerEntity kp) KillReputation(kp, victim);
         switch (victim)
         {
             case PlayerEntity p:
-                PlayerDied(p, killer);
+                PlayerDied(p, killer, cause);
                 break;
             case NpcEntity n:
                 NpcDied(n, killer, killerFaction);
@@ -453,9 +591,9 @@ public sealed partial class Instance
         }
     }
 
-    void PlayerDied(PlayerEntity p, ServerEntity killer)
+    void PlayerDied(PlayerEntity p, ServerEntity killer, byte cause)
     {
-        string killerName = killer != null ? killer.Name : "the flames";
+        string killerName = killer != null ? killer.Name : (cause & DamageFlags.Electric)!=0 ? "a live wire" : "the flames";
         if (killer is PlayerEntity kp)
         {
             kp.Character.Kills++;
@@ -463,13 +601,21 @@ public sealed partial class Instance
         }
         if (_gp.DeathDropsInventory)
         {
-            List<ItemStack> drop = new();
+            List<ItemStack> drop = new(), starters = new();
             for (int i = 0; i < p.Inv.Length; i++)
             {
-                if (!p.Inv[i].IsEmpty) drop.Add(p.Inv[i]);
+                if (i != InventoryLayout.Bag1 && !p.Inv[i].IsEmpty)
+                    (p.Inv[i].Def?.StarterOnly == true ? starters : drop).Add(p.Inv[i]);
                 p.Inv[i] = new ItemStack();
             }
+            while (p.PendingDollars > 0)
+            {
+                ItemStack cash = ItemStack.Of(Items.Dollars, p.PendingDollars);
+                drop.Add(cash);
+                p.PendingDollars -= cash.Count;
+            }
             if (drop.Count > 0) DropBag(p.X, p.Z, p.Space, drop, 0, null, true);
+            if (starters.Count > 0) DropBag(p.X, p.Z, p.Space, starters, 0, fresh: true).ReservedFor = p.Session.Name;
         }
         p.Hp = 0;
         StoreCharacter(p);
@@ -482,6 +628,9 @@ public sealed partial class Instance
         Server.OnPlayerDied(p.Session, this, p, killerName);
     }
 
+    // Bespoke encounters may add conditional rewards in a separate Instance partial file.
+    partial void AddUniqueDrops(NpcEntity victim, ServerEntity killer, int killerFaction, List<ItemStack> items);
+
     void NpcDied(NpcEntity n, ServerEntity killer, int killerFaction)
     {
         long xp = n.Def.Xp;
@@ -493,12 +642,17 @@ public sealed partial class Instance
             kp.StatsDirty = true;
             if (!n.Taggers.Contains(kp.Id)) AddXp(kp, xp);
         }
-        if (n.Def.LootTable != 0)
-        {
-            List<ItemStack> items = Loot.Roll(n.Def.LootTable, _rng, n.Level, LootBiome(n), n.Faction, killerFaction);
-            if (items.Count > 0)
-                DropBag(n.X, n.Z, n.Space, items, n.Kind == EntityKind.Boss ? n.Faction : 0, corpse: true, corpseName: n.Name);
-        }
+        // An unclaimed Maggot gets swallowed whole. Preserve rewards if a player also fought it.
+        bool eaten = killer!=null && HuntsGrub(killer,n) && n.Taggers.Count==0;
+        var items = eaten ? new List<ItemStack>() : Loot.Roll(_rng, LootTables.Get(n.Def.LootTable), n.Def.Drops);
+        AddUniqueDrops(n, killer, killerFaction, items);
+        // One roll per pest. Only an existing single-dollar drop can double.
+        if (n.IsPest || n.TypeId == EntityTypes.StrayDog)
+            for (int i=0;i<items.Count;i++)
+                if (items[i].Id == Items.Dollars && items[i].Count == 1 && _rng.Next(12)==0)
+                    items[i] = ItemStack.Of(Items.Dollars,2);
+        if (items.Count > 0)
+            DropBag(n.X, n.Z, n.Space, items, n.Kind == EntityKind.Boss ? n.Faction : 0, corpse: true, corpseName: n.Name);
         if (n.Spawn != null)
         {
             n.Spawn.EntityId = 0;
@@ -531,7 +685,7 @@ public sealed partial class Instance
     /// bag (remains only merge with remains, bags with bags); corpseName names them ("Thicket Rat remains").
     /// </summary>
     public LootBagEntity DropBag(float x, float z, int space, List<ItemStack> items, int forbiddenFaction, SpawnPoint cache = null,
-        bool fresh = false, bool corpse = false, string corpseName = null)
+        bool fresh = false, bool corpse = false, string corpseName = null, bool timber = false)
     {
         if (cache == null && !fresh)
         {
@@ -544,14 +698,14 @@ public sealed partial class Instance
                 return near;
             }
         }
-        ushort type = corpse ? EntityTypes.Corpse : EntityTypes.LootBag;
+        ushort type = timber ? EntityTypes.Timber : corpse ? EntityTypes.Corpse : EntityTypes.LootBag;
         LootBagEntity bag = new()
         {
             TypeId = type,
             Def = EntityTypes.Get(type),
             Kind = EntityKind.LootBag,
             Faction = FactionId.None,
-            Name = corpse ? (string.IsNullOrEmpty(corpseName) ? "Remains" : corpseName + " remains") : "Loot Bag",
+            Name = timber ? "Felled wood" : corpse ? (string.IsNullOrEmpty(corpseName) ? "Remains" : corpseName + " remains") : "Loot Bag",
             MaxHp = 1,
             Hp = 1,
             Radius = corpse ? 0.35f : 0.3f,
@@ -563,7 +717,7 @@ public sealed partial class Instance
         };
         bag.Sim.X = x;
         bag.Sim.Z = z;
-        foreach (ItemStack s in items) if (!s.IsEmpty) bag.Items.Add(s);
+        foreach (ItemStack s in items) if (!s.IsEmpty) MergeInto(bag.Items,s);
         AddEntity(bag);
         return bag;
     }
@@ -574,8 +728,8 @@ public sealed partial class Instance
         float bestD = 1.01f;
         foreach (LootBagEntity b in _bags)
         {
-            if (b.Removed || b.Spawn != null || b.Space != space || b.ForbiddenFaction != forbiddenFaction) continue;
-            if ((b.TypeId == EntityTypes.Corpse) != corpse) continue;
+            if (b.ReservedFor != null || b.Removed || b.Spawn != null || b.Space != space || b.ForbiddenFaction != forbiddenFaction) continue;
+            if (b.TypeId == EntityTypes.Timber || (b.TypeId == EntityTypes.Corpse) != corpse) continue;
             if (b.Items.Count + adding > MaxBagItems) continue;
             float d = Dist(b.X, b.Z, x, z);
             if (d >= bestD) continue;
@@ -601,7 +755,12 @@ public sealed partial class Instance
                 list[i] = t;
             }
         }
-        if (s.Count > 0) list.Add(s);
+        while(s.Count>0)
+        {
+            ushort n=(ushort)Math.Min(s.Count,d?.MaxStack ?? 1);
+            list.Add(new ItemStack(s.Id,n,s.Ammo));
+            s.Count-=n;
+        }
     }
 
     void TickBags()
@@ -659,6 +818,15 @@ public sealed partial class Instance
             return;
         }
         int hp = _tileHp.TryGetValue(idx, out int h) ? h : def.MaxHp;
+        if (block == BlockType.Tree && attacker.Swing is { } stroke && stroke.Trunk == idx)
+        {
+            MeleeSim.Mark(x,z,hp,out float mx,out float mz);
+            bool precise = hp != def.MaxHp && MeleeSim.OnMark(stroke.OriginX,stroke.OriginZ,stroke.Aim,stroke.PointerRange,mx,mz);
+            if (precise) amount *= 2;
+            int left = Math.Max(0,hp-amount);
+            SendNear(new EntityActionMsg { Id=attacker.Id, Action=EntityActionType.Harvest, Started=Time,
+                FromX=x, FromZ=z, Param=left, Angle=(ushort)(precise ? 1 : 0) },attacker.Space,x+.5f,z+.5f,ViewRadius);
+        }
         hp -= amount;
         if (hp > 0)
         {
@@ -673,9 +841,8 @@ public sealed partial class Instance
             _regrow[idx] = Time + _gp.TreeRegrowSeconds;
             if (attacker is PlayerEntity p)
             {
-                int logs = _rng.Next(1, 4);
-                AddStack(p, ItemStack.Of(Items.Log, logs));
-                p.Session.Notice($"+{logs} Log{(logs > 1 ? "s" : "")}");
+                DropBag(x+.5f,z+.5f,p.Space,new List<ItemStack> { ItemStack.Of(Items.Log, _rng.Next(3, 6)) },
+                    0, fresh:true, timber:true);
             }
         }
         else if (block == BlockType.CrackedWall)
@@ -816,7 +983,7 @@ public sealed partial class Instance
             {
                 // Standing inside a burning building hurts.
                 foreach (PlayerEntity p in Players.Where(p => p.Space == b.Id && p.Alive).ToList())
-                    Damage(p, null, Math.Max(2, (int)(p.MaxHp * 0.04f)), DamageFlags.Environment, WeaponType.None);
+                    Damage(p, null, Math.Max(2, (int)(p.MaxHp * 0.04f)), DamageFlags.Environment | DamageFlags.Periodic, WeaponType.None);
             }
             if (b.Hp < b.MaxHp)
             {

@@ -46,6 +46,19 @@ namespace HotW.EditorTools
             }
         }
 
+        // The atlas packer can change UVs on existing fixtures when a single new prop is added.
+        [MenuItem("HotW/Art/Reimport West Wood Works", false, 47)]
+        public static void ReimportWorks()
+        {
+            foreach (string file in Directory.GetFiles(ArtFolder + "/WestWood/Joinery", "works*.obj"))
+            {
+                string path = file.Replace('\\', '/');
+                AssetDatabase.ImportAsset(path, ImportAssetOptions.ForceUpdate);
+                BakeModel(path);
+            }
+            AssetDatabase.SaveAssets();
+        }
+
         // ------------------------------------------------------------------ classification
 
         static bool InArt(string path)
@@ -107,8 +120,10 @@ namespace HotW.EditorTools
                 TextureImporter fi = (TextureImporter)assetImporter;
                 fi.textureType = TextureImporterType.Advanced;
                 fi.spriteImportMode = SpriteImportMode.None;
-                fi.filterMode = FilterMode.Point;
-                fi.mipmapEnabled = false;
+                // Filter attack indicators only. World particles keep the same crisp texels as the terrain.
+                bool combat = assetPath.EndsWith("/combat.png") || assetPath.EndsWith("/wild_melee.png") || assetPath.EndsWith("/melee_tell.png");
+                fi.filterMode = combat ? FilterMode.Bilinear : FilterMode.Point;
+                fi.mipmapEnabled = combat;
                 fi.wrapMode = TextureWrapMode.Clamp;
                 fi.textureFormat = TextureImporterFormat.AutomaticTruecolor;
                 fi.npotScale = TextureImporterNPOTScale.None;

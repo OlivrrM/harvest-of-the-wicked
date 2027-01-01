@@ -198,6 +198,19 @@ namespace HotW.Shared
         public override void Read(PacketReader r) { Text = r.ReadString(); }
     }
 
+    // Grid[0] is the furnace. Each subsequent point connects to a preceding support.
+    public sealed class Support
+    {
+        public int X,Z,Parent;
+        public static bool Meter(int x,int z) { return (x+z*2)%3==0 || (x+z)%7==0; }
+        public bool Broken;
+        public bool InReach(float x,float z)
+        {
+            float dx=x-X-.5f,dz=z-Z-.5f;
+            return dx*dx+dz*dz<=2.85f*2.85f;
+        }
+    }
+
     public sealed class WorldInitMsg : Message
     {
         public int InstanceId;
@@ -206,6 +219,7 @@ namespace HotW.Shared
         public int Height;
         /// <summary>Tiles with x >= MainWidth belong to the interior zone (building rooms).</summary>
         public int MainWidth;
+        public List<Support> Grid=new List<Support>();
         public int MyEntityId;
         public byte MyFaction;
         public double ServerTime;
@@ -226,6 +240,8 @@ namespace HotW.Shared
             w.WriteInt(Width);
             w.WriteInt(Height);
             w.WriteInt(MainWidth);
+            w.WriteUShort((ushort)Grid.Count);
+            foreach(Support a in Grid){ w.WriteInt(a.X);w.WriteInt(a.Z);w.WriteInt(a.Parent);w.WriteByte((byte)(a.Broken?1:0)); }
             w.WriteInt(MyEntityId);
             w.WriteByte(MyFaction);
             w.WriteDouble(ServerTime);
@@ -247,6 +263,13 @@ namespace HotW.Shared
             Width = r.ReadInt();
             Height = r.ReadInt();
             MainWidth = r.ReadInt();
+            int posts=r.ReadUShort();
+            for(int i=0;i<posts;i++)
+            {
+                Support a=new Support { X=r.ReadInt(),Z=r.ReadInt(),Parent=r.ReadInt(),Broken=r.ReadByte()!=0 };
+                if(a.Parent<0||a.Parent>i)throw new ProtocolException("Invalid pole");
+                Grid.Add(a);
+            }
             if (Width <= 0 || Height <= 0 || Width > 8192 || Height > 8192) throw new ProtocolException("Bad world size");
             MyEntityId = r.ReadInt();
             MyFaction = r.ReadByte();
@@ -331,9 +354,10 @@ namespace HotW.Shared
         public byte Flags;
         public byte Anim;
         public int Level;
-        /// <summary>Worn armour and hat item ids (players), for the clothing hue and the hat graphic.</summary>
+        public float Radius, SpriteScale;
+        /// <summary>Worn equipment IDs for the player appearance and weapon-specific motions.</summary>
         public ushort Armour;
-        public ushort Hat;
+        public ushort Hat, WeaponId;
 
         public override byte Type { get { return S2C.EntitySpawn; } }
 
@@ -353,6 +377,12 @@ namespace HotW.Shared
             w.WriteInt(Level);
             w.WriteUShort(Armour);
             w.WriteUShort(Hat);
+            w.WriteUShort(WeaponId);
+            if ((Flags & SpawnFlags.CustomSize) != 0)
+            {
+                w.WriteFloat(Radius);
+                w.WriteFloat(SpriteScale);
+            }
         }
 
         public override void Read(PacketReader r)
@@ -371,6 +401,12 @@ namespace HotW.Shared
             Level = r.ReadInt();
             Armour = r.ReadUShort();
             Hat = r.ReadUShort();
+            WeaponId = r.ReadUShort();
+            if ((Flags & SpawnFlags.CustomSize) != 0)
+            {
+                Radius = r.ReadFiniteFloat();
+                SpriteScale = r.ReadFiniteFloat();
+            }
         }
     }
 
@@ -384,6 +420,15 @@ namespace HotW.Shared
         public override void Read(PacketReader r) { Id = r.ReadInt(); Reason = r.ReadByte(); }
     }
 
+    // Relative to the head in 1/40 tile units. One actor, one target and one health bar.
+    public sealed class LarvaPose
+    {
+        public const int Links = 5;
+        public const float Pitch = .43f;
+        public byte Count;
+        public readonly float[] X = new float[Links], Z = new float[Links];
+    }
+
     public struct EntityUpdate
     {
         public int Id;
@@ -392,6 +437,7 @@ namespace HotW.Shared
         public byte Anim;
         /// <summary>Health as 0..255 of max health.</summary>
         public byte Hp;
+        public LarvaPose Body;
     }
 
     public sealed class EntityUpdatesMsg : Message
@@ -415,6 +461,20 @@ namespace HotW.Shared
                 w.WriteByte(u.Anim);
                 w.WriteByte(u.Hp);
             }
+            for (int i=0; i<Updates.Count; i++)
+            {
+                EntityUpdate u = Updates[i];
+                // Sparse extension. Even a fully severed body has an entry.
+                if (u.Body == null) continue;
+                w.WriteUShort((ushort)i);
+                w.WriteByte(u.Body.Count);
+                for (int k=0; k<u.Body.Count; k++)
+                {
+                    w.WriteByte((byte)(128 + (int)System.Math.Round(u.Body.X[k]*40)));
+                    w.WriteByte((byte)(128 + (int)System.Math.Round(u.Body.Z[k]*40)));
+                }
+            }
+            w.WriteUShort(65535);
         }
 
         public override void Read(PacketReader r)
@@ -433,6 +493,20 @@ namespace HotW.Shared
                 u.Hp = r.ReadByte();
                 Updates.Add(u);
             }
+            for (int i=r.ReadUShort(); i!=65535; i=r.ReadUShort())
+            {
+                if (i>=n || Updates[i].Body!=null) throw new ProtocolException("Invalid body index");
+                EntityUpdate u = Updates[i];
+                u.Body = new LarvaPose();
+                u.Body.Count = r.ReadByte();
+                if (u.Body.Count>LarvaPose.Links) throw new ProtocolException("Too many body sections");
+                for (int k=0; k<u.Body.Count; k++)
+                {
+                    u.Body.X[k] = (r.ReadByte()-128)/40f;
+                    u.Body.Z[k] = (r.ReadByte()-128)/40f;
+                }
+                Updates[i] = u;
+            }
         }
     }
 
@@ -441,12 +515,15 @@ namespace HotW.Shared
     {
         public uint LastInputSeq;
         public byte TeleportSeq;
+        public byte Biome;
         public PlayerSimState State;
         public int Hp;
         public int MaxHp;
         public float SlowTimer;
-        /// <summary>Seconds until the chain ability can be used again.</summary>
+        /// <summary>Seconds until the equipped ability can be used again.</summary>
         public float AbilityCooldown;
+        /// <summary>The last cast determines the cooldown length even if gear has since changed.</summary>
+        public byte LastAbility;
         public double Time;
 
         public override byte Type { get { return S2C.PlayerState; } }
@@ -455,11 +532,13 @@ namespace HotW.Shared
         {
             w.WriteUInt(LastInputSeq);
             w.WriteByte(TeleportSeq);
+            w.WriteByte(Biome);
             State.Write(w);
             w.WriteInt(Hp);
             w.WriteInt(MaxHp);
             w.WriteFloat(SlowTimer);
             w.WriteFloat(AbilityCooldown);
+            w.WriteByte(LastAbility);
             w.WriteDouble(Time);
         }
 
@@ -467,11 +546,13 @@ namespace HotW.Shared
         {
             LastInputSeq = r.ReadUInt();
             TeleportSeq = r.ReadByte();
+            Biome = r.ReadByte();
             State = PlayerSimState.Read(r);
             Hp = r.ReadInt();
             MaxHp = r.ReadInt();
             SlowTimer = r.ReadFiniteFloat();
             AbilityCooldown = r.ReadFiniteFloat();
+            LastAbility = r.ReadByte();
             Time = r.ReadDouble();
         }
     }
@@ -489,6 +570,7 @@ namespace HotW.Shared
         /// <summary>Proficiency progress indexed by (int)WeaponType.</summary>
         public int[] ProfXp = new int[4];
         public int[] ProfNext = new int[4];
+        public int Forestry, ForestryXp;
         public byte CivState;
         public float CivTimer;
         /// <summary>Movement speed including Quickness and haste but not temporary slows.</summary>
@@ -500,9 +582,12 @@ namespace HotW.Shared
         public int Lifeblood { get { return Stats[StatId.Lifeblood]; } }
         public int Invocation { get { return Stats[StatId.Invocation]; } }
         public int Finesse { get { return Stats[StatId.Finesse]; } }
-        public int Deadeye { get { return Stats[StatId.Deadeye]; } }
+        public int Precision { get { return Stats[StatId.Precision]; } }
         public int Quickness { get { return Stats[StatId.Quickness]; } }
         public int Hardiness { get { return Stats[StatId.Hardiness]; } }
+        public int Lethality { get { return Stats[StatId.Lethality]; } }
+        public int Haste { get { return Stats[StatId.Haste]; } }
+        public int Revitalization { get { return Stats[StatId.Revitalization]; } }
 
         public override void Write(PacketWriter w)
         {
@@ -512,6 +597,7 @@ namespace HotW.Shared
             w.WriteLong(XpNext);
             for (int i = 0; i < StatId.Count; i++) { w.WriteInt(Stats[i]); w.WriteInt(Gear[i]); }
             for (int i = 0; i < 4; i++) { w.WriteInt(ProfXp[i]); w.WriteInt(ProfNext[i]); }
+            w.WriteInt(Forestry); w.WriteInt(ForestryXp);
             w.WriteByte(CivState);
             w.WriteFloat(CivTimer);
             w.WriteFloat(MoveSpeed);
@@ -526,6 +612,7 @@ namespace HotW.Shared
             XpNext = r.ReadLong();
             for (int i = 0; i < StatId.Count; i++) { Stats[i] = r.ReadInt(); Gear[i] = r.ReadInt(); }
             for (int i = 0; i < 4; i++) { ProfXp[i] = r.ReadInt(); ProfNext[i] = r.ReadInt(); }
+            Forestry = r.ReadInt(); ForestryXp = r.ReadInt();
             CivState = r.ReadByte();
             CivTimer = r.ReadFiniteFloat();
             MoveSpeed = r.ReadFiniteFloat();
@@ -543,17 +630,23 @@ namespace HotW.Shared
     public sealed class InventoryMsg : Message
     {
         public ItemStack[] Slots = new ItemStack[InventoryLayout.Total];
+        public int ConsoleCartridge;
+        public byte JawCollection;
 
         public override byte Type { get { return S2C.Inventory; } }
 
         public override void Write(PacketWriter w)
         {
+            w.WriteInt(ConsoleCartridge);
+            w.WriteByte(JawCollection);
             w.WriteByte((byte)Slots.Length);
             for (int i = 0; i < Slots.Length; i++) Slots[i].Write(w);
         }
 
         public override void Read(PacketReader r)
         {
+            ConsoleCartridge = r.ReadInt();
+            JawCollection = r.ReadByte();
             int n = r.ReadByte();
             ItemStack[] slots = new ItemStack[InventoryLayout.Total];
             for (int i = 0; i < n; i++)
@@ -665,10 +758,48 @@ namespace HotW.Shared
         public byte Action;
         public ushort Angle;
         public float Param;
+        public float FromX, FromZ, ToX, ToZ;
+        public double Started;
+        public bool TripleSpit;
+        public bool Warning { get { return Action >= EntityActionType.Lunge && Action <= EntityActionType.Pulse || Action == EntityActionType.Spit || Action == EntityActionType.MeleeWindup; } }
 
         public override byte Type { get { return S2C.EntityAction; } }
-        public override void Write(PacketWriter w) { w.WriteInt(Id); w.WriteByte(Action); w.WriteUShort(Angle); w.WriteFloat(Param); }
-        public override void Read(PacketReader r) { Id = r.ReadInt(); Action = r.ReadByte(); Angle = r.ReadUShort(); Param = r.ReadFiniteFloat(); }
+        public override void Write(PacketWriter w)
+        {
+            w.WriteInt(Id); w.WriteByte(Action); w.WriteUShort(Angle); w.WriteFloat(Param);
+            if (Action == EntityActionType.Spit) w.WriteByte((byte)(TripleSpit ? 1 : 0));
+            if (!Warning && Action != EntityActionType.BlindVolley && Action != EntityActionType.Harvest && Action != EntityActionType.Mill && Action!=EntityActionType.Feed && Action!=EntityActionType.Shock && Action!=EntityActionType.Arrange && Action!=EntityActionType.Cashpoint) return;
+            w.WriteFloat(FromX); w.WriteFloat(FromZ); w.WriteFloat(ToX); w.WriteFloat(ToZ); w.WriteDouble(Started);
+        }
+        public override void Read(PacketReader r)
+        {
+            Id = r.ReadInt(); Action = r.ReadByte(); Angle = r.ReadUShort(); Param = r.ReadFiniteFloat();
+            if (Action == EntityActionType.Spit) TripleSpit = r.ReadByte()!=0;
+            if (!Warning && Action != EntityActionType.BlindVolley && Action != EntityActionType.Harvest && Action != EntityActionType.Mill && Action!=EntityActionType.Feed && Action!=EntityActionType.Shock && Action!=EntityActionType.Arrange && Action!=EntityActionType.Cashpoint) return;
+            FromX = r.ReadFiniteFloat(); FromZ = r.ReadFiniteFloat(); ToX = r.ReadFiniteFloat(); ToZ = r.ReadFiniteFloat(); Started = r.ReadDouble();
+        }
+
+        // These offsets and radii are shared by the ground marks and the server hit test.
+        public int Marks { get { return Action == EntityActionType.Volley || TripleSpit ? 3 : 1; } }
+        public float Radius
+        {
+            get
+            {
+                if (Action == EntityActionType.Pulse) return 3.75f;
+                if (Action == EntityActionType.Shove) return 1.85f;
+                if (Action == EntityActionType.Spit) return Balance.SpitRadius;
+                return Action == EntityActionType.Volley ? .88f : 1.15f;
+            }
+        }
+        public const float SafeRadius = 1.55f;
+        public void Centre(int i, out float x, out float z)
+        {
+            float a = MathUtil.DequantizeAngle(Angle);
+            float offset = i == 0 ? 0 : i == 1 ? -1.95f : 1.95f;
+            if (TripleSpit) offset *= .72f;
+            x = ToX - (float)System.Math.Sin(a) * offset;
+            z = ToZ + (float)System.Math.Cos(a) * offset;
+        }
     }
 
     public sealed class DamageMsg : Message
@@ -678,10 +809,11 @@ namespace HotW.Shared
         public byte Flags;
         public int SourceId;
         public int TargetHp;
+        public byte Part;
 
         public override byte Type { get { return S2C.Damage; } }
-        public override void Write(PacketWriter w) { w.WriteInt(TargetId); w.WriteInt(Amount); w.WriteByte(Flags); w.WriteInt(SourceId); w.WriteInt(TargetHp); }
-        public override void Read(PacketReader r) { TargetId = r.ReadInt(); Amount = r.ReadInt(); Flags = r.ReadByte(); SourceId = r.ReadInt(); TargetHp = r.ReadInt(); }
+        public override void Write(PacketWriter w) { w.WriteInt(TargetId); w.WriteInt(Amount); w.WriteByte(Flags); w.WriteInt(SourceId); w.WriteInt(TargetHp); w.WriteByte(Part); }
+        public override void Read(PacketReader r) { TargetId = r.ReadInt(); Amount = r.ReadInt(); Flags = r.ReadByte(); SourceId = r.ReadInt(); TargetHp = r.ReadInt(); Part = r.ReadByte(); }
     }
 
     public sealed class TimeSyncMsg : Message
@@ -736,21 +868,57 @@ namespace HotW.Shared
         public override void Read(PacketReader r) { ClientTime = r.ReadUInt(); ServerTime = r.ReadDouble(); }
     }
 
+    public enum LootSource : byte { None, Remains, Dropped, Reward, Timber }
+
     /// <summary>Server driven NPC dialog. An empty option list closes the dialog.</summary>
     public sealed class DialogMsg : Message
     {
+        // A bank page uses Offers for one shelf. The pack comes from InventoryMsg.
+        public const int ShelfSize = 16, Pack = ShelfSize, Rent = Pack + InventoryLayout.ItemSlotCount,
+                         Previous = Rent + 1, Next = Rent + 2;
+        public int BankStart = -1, BankSize;
+
+        public ushort Speaker;
+        public ItemStack[] Offers;
+
         public int NpcId;
         public string Title;
         public string Text;
         public List<string> Options = new List<string>();
+        public LootSource Loot;
+        public int Revision;
+        // Each stack corresponds to an option, followed by Take all and Close.
+        public List<ItemStack> Contents;
+        public int Cartridge;
+        public bool Playing;
+        public int ArcadeSeed;
 
         public override byte Type { get { return S2C.Dialog; } }
 
         public override void Write(PacketWriter w)
         {
             w.WriteInt(NpcId);
+            w.WriteInt(BankStart);
+            if (BankStart >= 0) w.WriteInt(BankSize);
+            w.WriteUShort(Speaker);
+            if (Speaker != 0 || NpcId == Arcade.Target || NpcId==HousePlan.AtmTarget)
+            {
+                w.WriteInt(Revision);
+                w.WriteByte((byte)(Offers == null ? 0 : Offers.Length));
+                if (Offers != null) foreach (ItemStack item in Offers) item.Write(w);
+            }
+            w.WriteInt(Cartridge);
+            w.WriteBool(Playing);
+            w.WriteInt(ArcadeSeed);
             w.WriteString(Title);
             w.WriteString(Text);
+            w.WriteByte((byte)Loot);
+            if (Loot != LootSource.None)
+            {
+                w.WriteInt(Revision);
+                w.WriteByte((byte)Contents.Count);
+                for (int i = 0; i < Contents.Count; i++) Contents[i].Write(w);
+            }
             w.WriteByte((byte)Options.Count);
             for (int i = 0; i < Options.Count; i++) w.WriteString(Options[i]);
         }
@@ -758,8 +926,28 @@ namespace HotW.Shared
         public override void Read(PacketReader r)
         {
             NpcId = r.ReadInt();
+            BankStart = r.ReadInt();
+            if (BankStart >= 0) BankSize = r.ReadInt();
+            Speaker = r.ReadUShort();
+            if (Speaker != 0 || NpcId == Arcade.Target || NpcId==HousePlan.AtmTarget)
+            {
+                Revision = r.ReadInt();
+                Offers = new ItemStack[r.ReadByte()];
+                for (int i=0; i<Offers.Length; i++) Offers[i]=ItemStack.Read(r);
+            }
+            Cartridge = r.ReadInt();
+            Playing = r.ReadBool();
+            ArcadeSeed = r.ReadInt();
             Title = r.ReadString(256);
             Text = r.ReadString(4096);
+            Loot = (LootSource)r.ReadByte();
+            if (Loot != LootSource.None)
+            {
+                Revision = r.ReadInt();
+                int count = r.ReadByte();
+                Contents = new List<ItemStack>(count);
+                for (int i = 0; i < count; i++) Contents.Add(ItemStack.Read(r));
+            }
             int n = r.ReadByte();
             Options = new List<string>(n);
             for (int i = 0; i < n; i++) Options.Add(r.ReadString(256));
@@ -829,11 +1017,11 @@ namespace HotW.Shared
     {
         public int Id;
         public ushort Armour;
-        public ushort Hat;
+        public ushort Hat, WeaponId;
 
         public override byte Type { get { return S2C.EntityLook; } }
-        public override void Write(PacketWriter w) { w.WriteInt(Id); w.WriteUShort(Armour); w.WriteUShort(Hat); }
-        public override void Read(PacketReader r) { Id = r.ReadInt(); Armour = r.ReadUShort(); Hat = r.ReadUShort(); }
+        public override void Write(PacketWriter w) { w.WriteInt(Id); w.WriteUShort(Armour); w.WriteUShort(Hat); w.WriteUShort(WeaponId); }
+        public override void Read(PacketReader r) { Id = r.ReadInt(); Armour = r.ReadUShort(); Hat = r.ReadUShort(); WeaponId = r.ReadUShort(); }
     }
 
     public sealed class KickedMsg : Message

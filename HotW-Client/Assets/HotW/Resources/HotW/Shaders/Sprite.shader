@@ -14,12 +14,15 @@ Shader "HotW/Sprite"
         [PerRendererData] _Hue ("Hue Rotation (cos, sin, strength)", Vector) = (1, 0, 0, 0)
         [PerRendererData] _Dye ("Clothing Dye (rgb, strength)", Vector) = (1, 1, 1, 0)
         _Cutoff ("Alpha Cutoff", Range(0, 1)) = 0.5
+        [HideInInspector] _DepthWrite ("Depth write", Float) = 1
+        [HideInInspector] _DstBlend ("Destination blend", Float) = 0
     }
     SubShader
     {
         Tags { "Queue"="AlphaTest" "RenderType"="TransparentCutout" "IgnoreProjector"="True" "PreviewType"="Plane" "CanUseSpriteAtlas"="True" }
         Cull Off
-        ZWrite On
+        ZWrite [_DepthWrite]
+        Blend SrcAlpha [_DstBlend]
         Lighting Off
         Pass
         {
@@ -45,6 +48,7 @@ Shader "HotW/Sprite"
                 c = lerp(fixed3(lum, lum, lum), c, _HotWGrade.x);
                 return lerp(c, _HotWHaze.rgb, _HotWGrade.y);
             }
+            #include "NightMist.cginc"
             float4 _HotWFog;        // x: where it starts (tiles), y: 1 / (end - start), z: strength, w: height lift
             float4 _HotWFogCentre;  // xy: the player's position, z: how much of the fog sprites take
 
@@ -86,8 +90,8 @@ Shader "HotW/Sprite"
                 c.rgb = lerp(c.rgb, saturate(rot), cloth * _Hue.z);
                 // Dye: white clothing takes the armour's colour, keeping the art's shading.
                 c.rgb = lerp(c.rgb, c.rgb * _Dye.rgb, cloth * _Dye.a);
-                c *= i.color;
                 clip(c.a - _Cutoff);
+                c.rgb *= i.color.rgb;
                 fixed4 light = tex2D(_HotWLightTex, i.luv);
                 // Keep characters readable at night: they never get darker than 35% of the light.
                 fixed3 l = max(light.rgb * 2.0, fixed3(0.35, 0.35, 0.4));
@@ -95,7 +99,8 @@ Shader "HotW/Sprite"
                 float fd = length(i.wp.xy - _HotWFogCentre.xy) - i.wp.z * _HotWFog.w;
                 float fog = saturate((fd - _HotWFog.x) * _HotWFog.y);
                 c.rgb *= 1.0 - fog * fog * (3.0 - 2.0 * fog) * _HotWFog.z * _HotWFogCentre.z;
-                c.a = 1.0;
+                c.rgb = NightMist(c.rgb,i.wp,_HotWFogCentre.xy,.42*light.a,light.rgb);
+                c.a = i.color.a;
                 return c;
             }
             ENDCG

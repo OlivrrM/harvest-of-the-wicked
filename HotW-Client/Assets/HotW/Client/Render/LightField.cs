@@ -38,8 +38,8 @@ namespace HotW.Client
         static readonly Color DayAmbient = new Color(1f, 1f, 1f);
         public const float DaySaturation = 1f, DayHaze = 0f;
         static readonly Color HazeColor = new Color(0.2f, 0.21f, 0.23f);
-        static readonly Color NightAmbient = new Color(0.15f, 0.17f, 0.27f);
-        static readonly Color FullMoonAmbient = new Color(0.26f, 0.28f, 0.42f);
+        static readonly Color NightAmbient = new Color(.285f,.34f,.465f);
+        static readonly Color FullMoonAmbient = new Color(.36f,.43f,.57f);
         static readonly Color InteriorAmbient = new Color(0.64f, 0.56f, 0.47f);
         static readonly Color TorchColor = new Color(1f, 0.64f, 0.32f);
         static readonly Color LampColor = new Color(1f, 0.82f, 0.52f);
@@ -73,11 +73,14 @@ namespace HotW.Client
         public float Darkness { get; private set; }
         public List<LightSource> StaticLights { get { return _static; } }
 
-        /// <summary>
-        /// How far the evening's house lights have come on: 0 by day, 1 once every window is lit. Each window switches
-        /// on at its own point (WorldArt.WindowSwitch, 0.1 to 0.9 of this), so they come on one by one as darkness
-        /// passes 0.25 to 0.65 at dusk, and go out the same way at dawn. The WorldArt shader reads it as _HotWGrade.z.
-        /// </summary>
+        public static Vector3 RoomCentre(BuildingInfo b)
+        {
+            return new Vector3(b.InX + b.InW * .5f, 0f, b.InZ + b.InH * .5f);
+        }
+
+        public float Bulb { get; private set; }
+
+        // Exterior windows turn on at individual thresholds during dusk.
         public static float WindowLights(float darkness)
         {
             return Mathf.Clamp01((darkness - 0.2f) * 2f);
@@ -125,11 +128,22 @@ namespace HotW.Client
 
             // ---- ambient
             float dark = _world.Cycle.Darkness(time);
+            // Night starts at Darkness == .5. Finish closing the blinds before then.
+            Bulb = Indoors ? Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.15f, .5f, dark)) : 0;
+            if (Interior != null && Interior.Kind == BuildingKind.House && !Interior.OnFire)
+            {
+                if(Interior==HousePlan.PawnHouse(_world.Buildings)) Bulb=1;
+                Vector3 window = StreetLife.Window(Interior,Interior==HousePlan.CollectionHouse(_world.Buildings)), bulb = RoomCentre(Interior);
+                AddLight(window.x, window.z, 3.7f, new Color(1f, .63f, .31f), .73f * (1 - Bulb));
+                float reach = Mathf.Max(Interior.InW, Interior.InH) * .5f + 1.4f;
+                AddLight(bulb.x, bulb.z, reach, new Color(1f, .76f, .5f), .85f * Bulb);
+            }
             Darkness = Indoors ? 0f : dark;
             Color amb;
             if (Indoors)
             {
-                amb = InteriorAmbient;
+                amb = Interior != null && Interior.Kind == BuildingKind.House
+                    ? Color.Lerp(new Color(.54f, .52f, .57f), new Color(.36f, .34f, .42f), Bulb) : InteriorAmbient;
                 if (Interior != null && Interior.OnFire)
                 {
                     float f = 0.75f + 0.25f * Mathf.Sin((float)time * 9.1f) * Mathf.Sin((float)time * 5.3f + 1f);
@@ -143,7 +157,7 @@ namespace HotW.Client
             }
             Ambient = amb;
             float day = Indoors ? 0f : 1f - dark;
-            Shader.SetGlobalVector("_HotWGrade", new Vector4(Mathf.Lerp(1f, DaySaturation, day), DayHaze * day, WindowLights(Darkness), 0f));
+            Shader.SetGlobalVector("_HotWGrade", new Vector4(Mathf.Lerp(Indoors ? 1f : .72f, DaySaturation, day), DayHaze * day, WindowLights(Darkness), Bulb));
             Shader.SetGlobalColor("_HotWHaze", HazeColor);
             for (int i = 0; i < _r.Length; i++)
             {
@@ -162,10 +176,21 @@ namespace HotW.Client
                 LightSource me = new LightSource();
                 me.X = fx;
                 me.Z = fz;
-                me.Radius = 4.5f;
+                me.Radius = 5.6f;
                 me.Color = new Color(0.55f, 0.6f, 0.75f);
                 me.Intensity = personalLight * dark;
                 Splat(me, time, 1f);
+            }
+
+            if (!Indoors && _world.IsNight)
+            {
+                BuildingInfo shop=HousePlan.PawnHouse(_world.Buildings);
+                if(shop!=null && !shop.Destroyed)
+                {
+                    Vector3 bulb=BuildingRenderer.PawnLamp(shop);
+                    Splat(new LightSource{X=bulb.x,Z=bulb.z,Radius=3.65f,Height=bulb.y,
+                        Intensity=.81f,Color=new Color(1,.62f,.3f)},time,dark);
+                }
             }
 
             // ---- visibility
@@ -184,6 +209,8 @@ namespace HotW.Client
             Shader.SetGlobalTexture("_HotWLightTex", _tex);
             Shader.SetGlobalVector("_HotWLightRect", new Vector4(_ox, _oz, 1f / Size, 1f / Size));
             Fog.Apply(fx, fz, !Indoors);
+            Moonlight(dark);
+            Shader.SetGlobalColor("_HotWMoonBase",amb);
         }
 
         void Splat(LightSource l, double time, float scale)
@@ -236,14 +263,23 @@ namespace HotW.Client
                 for (int x = x0; x <= x1; x++)
                 {
                     byte b = map.Block[row + x];
-                    if (b != BlockType.Torch && b != BlockType.Lamppost && b != BlockType.Campfire && b != BlockType.FireDrum) continue;
+                    bool furnace = b==BlockType.Furnace && map.DataAt(x,z)==1;
+                    if (!furnace && b != BlockType.Torch && b != BlockType.Lamppost && b != BlockType.Campfire && b != BlockType.FireDrum) continue;
                     BlockDef d = TileDefs.Block(b);
                     LightSource l = new LightSource();
                     l.X = x + 0.5f;
                     l.Z = z + 0.5f;
                     l.Radius = d.LightRadius;
                     l.Seed = MathUtil.Hash01(3u, x, z) * 10f;
-                    if (b == BlockType.Campfire)
+                    if (furnace)
+                    {
+                        l.Color = new Color(1f,.39f,.12f);
+                        l.Intensity = 1.27f;
+                        l.Flicker = .14f;
+                        l.Height = .7f;
+                        l.NoGlow = true;
+                    }
+                    else if (b == BlockType.Campfire)
                     {
                         // A ritual fire: one warm, low, restless light for the whole circle (the art notes).
                         l.Color = CampfireColor;
@@ -314,6 +350,13 @@ namespace HotW.Client
         void BuildVisibility()
         {
             TileMap map = _world.Map;
+            if (Interior != null && Interior.Kind == BuildingKind.House)
+            {
+                for (int z = 0; z < Size; z++)
+                    for (int x = 0; x < Size; x++)
+                        _vis[z * Size + x] = Interior.InteriorContains(_ox + x, _oz + z) ? (byte)255 : (byte)0;
+                return;
+            }
             if (_enclosed)
             {
                 for (int i = 0; i < _vis.Length; i++) _vis[i] = 0;
@@ -349,8 +392,28 @@ namespace HotW.Client
             }
         }
 
+        Texture2D _mist;
+        void Moonlight(float dark)
+        {
+            if (_mist == null)
+            {
+                TextAsset tex = Resources.Load<TextAsset>("HotW/Mist");
+                if (tex == null) return;
+                _mist = new Texture2D(2,2,TextureFormat.RGBA32,false);
+                _mist.LoadImage(tex.bytes);
+                _mist.wrapMode = TextureWrapMode.Repeat;
+                _mist.filterMode = FilterMode.Bilinear;
+                _mist.Apply(false,true);
+            }
+            Shader.SetGlobalTexture("_HotWMistMap",_mist);
+            // Night weather is independent of the optional black distance fade.
+            Shader.SetGlobalFloat("_HotWMist",Indoors ? 0f : Mathf.SmoothStep(0,1,Mathf.InverseLerp(.31f,1f,dark)));
+        }
+
         public void Dispose()
         {
+            Shader.SetGlobalFloat("_HotWMist",0f);
+            if (_mist != null) Object.Destroy(_mist);
             if (_tex != null) Object.Destroy(_tex);
             HotWMaterials.ResetLight();
         }

@@ -23,6 +23,7 @@
 # Server and bot build output
 /HotW-Server/src/*/bin/
 /HotW-Server/src/*/obj/
+/HotW-Server/src/simout/
 /HotW-Server/tools/*/bin/
 /HotW-Server/tools/*/obj/
 
@@ -41,6 +42,10 @@ Desktop.ini
 # The art agent's local workspace. It holds third-party reference images that must not be published;
 # finished art is copied into HotW-Client/Assets/HotW/Art.
 /HotW_ArtDirection/
+
+# Parked audio experiment, outside the shipped client.
+/HotW-Client/tools/DeferredMusic/Music/
+/HotW-Client/tools/DeferredMusic/Music.meta
 
 # Double-click shortcuts made for this machine (they hold absolute paths)
 /*.lnk

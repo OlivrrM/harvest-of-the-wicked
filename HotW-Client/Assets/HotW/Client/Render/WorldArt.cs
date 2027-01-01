@@ -281,8 +281,10 @@ namespace HotW.Client
             a[BlockType.FireDrum] = new[] { "wicked_curb_drum_fire" };
             a[BlockType.Chair] = new[] { "wicked_curb_chair" };
             a[BlockType.CurbBag] = new[] { "wicked_curb_bag", "wicked_curb_bag_squat" };
-            // The first pair takes turns (Scenery.SecondModel); the Cherokee and Mustang stand in for half of them.
-            a[BlockType.Car] = new[] { "wicked_c1500_1995", "wicked_camry_1999", "wicked_cherokee_1996", "wicked_mustang_1992" };
+            // Each pair is a truck or SUV followed by a passenger car (Scenery.SecondModel).
+            a[BlockType.Car] = new[] { "wicked_c1500_1995", "wicked_camry_1999", "wicked_cherokee_1996",
+                "wicked_mustang_1992", "wicked_dodge_1980", "wicked_montecarlo_1977",
+                "wreck_ram", "wreck_monte" };
             a[BlockType.ChainLink] = new[] { "wicked_chainlink", "wicked_chainlink_sag", "wicked_chainlink_torn" };
             a[BlockType.ChainLinkEnd] = new[] { "wicked_chainlink_return" };
             return a;
@@ -1255,10 +1257,8 @@ namespace HotW.Client
         }
 
         /// <summary>
-        /// The model a scenery piece's anchor (data) is drawn with: a car is the model its anchor names, the first or
-        /// second of its Aliases (Scenery.SecondModel: the generator takes turns, so both are seen), or for half the
-        /// cars (by where the anchor is) the third or fourth instead, when that art is there; anything else is one of
-        /// its variants by position (Pick). The number of cars stays the generator's.
+        /// The generator alternates vehicle groups. The anchor selects a pair consistently across chunk
+        /// reloads. One in four spaces uses the wreck pair, independent of the generator and its saved tiles.
         /// </summary>
         public static Model PickScenery(List<Model> variants, byte block, byte data, int x, int z)
         {
@@ -1267,6 +1267,12 @@ namespace HotW.Client
                 string[] names = Aliases[block];
                 int which = Scenery.SecondModel(data) ? 1 : 0;
                 List<Model> named;
+                if (names != null && which + 6 < names.Length && MathUtil.Hash01(1531u, x, z) < .25f &&
+                    _models.TryGetValue(names[which + 6], out named) && named.Count > 0)
+                    return Pick(named, x, z);
+                if (names != null && which + 4 < names.Length && MathUtil.Hash01(827u, x, z) < 1f / 3f &&
+                    _models.TryGetValue(names[which + 4], out named) && named.Count > 0)
+                    return Pick(named, x, z);
                 if (names != null && which + 2 < names.Length && MathUtil.Hash01(613u, x, z) < 0.5f &&
                     _models.TryGetValue(names[which + 2], out named) && named.Count > 0)
                     return Pick(named, x, z);
@@ -1348,7 +1354,7 @@ namespace HotW.Client
         public const string HideoutModel = "westwood_hideout";
 
         /// <summary>
-        /// The hideout for an abandoned house (no faction, no HouseStyle), or null when it is not one or its art is
+        /// The Hillbilly Hut model for a wild house (no faction, no HouseStyle), or null when it is not one or its art is
         /// missing (it then falls back to the generic house). The art agent made it for the 5 x 4 footprint with its
         /// pivot in the middle on the ground: the south model faces south, turned half round for a north door; the
         /// door on a short side has its own model per side, turned a quarter (never mirrored).
@@ -1566,6 +1572,9 @@ namespace HotW.Client
     /// <summary>Which of one world's buildings have models, and where those go (worked out once per building).</summary>
     public sealed class BuildingModels
     {
+        readonly BuildingInfo _shop;
+        public BuildingModels(BuildingInfo shop=null) { _shop=shop; }
+
         readonly Dictionary<int, WorldArt.BuildingPlacement> _cache = new Dictionary<int, WorldArt.BuildingPlacement>();
 
         /// <summary>The building's model placement, or null when it is drawn from its tiles and a generated roof.</summary>
@@ -1576,6 +1585,12 @@ namespace HotW.Client
             if (!_cache.TryGetValue(b.Id, out p))
             {
                 p = WorldArt.ResolveBuilding(b);
+                if (p!=null && b==_shop)
+                {
+                    string name=b.Style==HouseStyle.Tee?"pawn_tee":b.Style==HouseStyle.Box?"pawn_box":"pawn_ell";
+                    WorldArt.Model shop=WorldArt.Attachment(name,0);
+                    if(shop!=null)p.Model=shop;
+                }
                 _cache[b.Id] = p;
             }
             return p;

@@ -4,7 +4,7 @@ using HotW.Shared;
 namespace HotW.Client
 {
     /// <summary>
-    /// Chooses which of the two sprites of which action to show, following the design's rules:
+    /// Chooses the action and fallback pose. WickedMotion samples detailed clips within these windows.
     ///   Stand    alternates at a set speed, twice as fast below 50% health.
     ///   Walk     alternates with distance travelled, so faster movement animates faster.
     ///   Firearm  aim sprite while right click is held; after a shot the shot sprite, then briefly the aim sprite.
@@ -52,27 +52,25 @@ namespace HotW.Client
         public static Pose Pick(SpriteSet set, ClientEntity e, double now, float yawDegrees, bool attackHeld)
         {
             Pose p = new Pose();
-            p.Direction = DirectionFor(e.Facing, yawDegrees);
-            p.Flip = !set.Directional && set.FlipToFace && FacesScreenLeft(e.Facing, yawDegrees);
+            float facing = e.Warning != null && e.Warning.Action == EntityActionType.MeleeWindup
+                ? MathUtil.DequantizeAngle(e.Warning.Angle) : e.Facing;
+            p.Direction = DirectionFor(facing, yawDegrees);
+            p.Flip = !set.Directional && set.FlipToFace && FacesScreenLeft(facing, yawDegrees);
             byte anim = e.Anim;
             WeaponType weapon = EntityAnim.Weapon(anim);
 
-            if (EntityAnim.Has(anim, EntityAnim.Dashing))
+            if (EntityAnim.Has(anim, EntityAnim.Dashing) || (e.IsPlayer && !e.Stunned && now - e.DashAt < Balance.DashDuration))
             {
                 p.Row = SpriteSet.RowDash;
                 p.Frame = now - e.DashAt < set.DashStartTime ? 0 : 1;
                 return p;
             }
-            if (EntityAnim.Has(anim, EntityAnim.Casting))
+            // Holding the button starts charging again immediately. Show the release first.
+            bool releasing = now - e.ReleaseAt < set.ReleaseTime;
+            if (releasing || EntityAnim.Has(anim, EntityAnim.Casting))
             {
                 p.Row = SpriteSet.RowCast;
-                p.Frame = 0;
-                return p;
-            }
-            if (now - e.ReleaseAt < set.ReleaseTime)
-            {
-                p.Row = SpriteSet.RowCast;
-                p.Frame = 1;
+                p.Frame = releasing ? 1 : 0;
                 return p;
             }
             double whip = now - e.WhipAt;
@@ -85,6 +83,13 @@ namespace HotW.Client
             if (e.Stunned)
             {
                 p.Row = SpriteSet.RowStand;
+                p.Frame = 0;
+                return p;
+            }
+
+            if (e.Warning != null && e.Warning.Action == EntityActionType.MeleeWindup)
+            {
+                p.Row = SpriteSet.RowMelee;
                 p.Frame = 0;
                 return p;
             }
@@ -111,6 +116,23 @@ namespace HotW.Client
                 case WeaponType.Melee:
                 {
                     double since = now - e.SwingAt;
+                    if (e.IsWickedPlayer && since < MeleeSim.SwingDuration(e.Cooldown) * 1.55)
+                    {
+                        p.Row = SpriteSet.RowMelee;
+                        p.Direction = DirectionFor(e.ActionAngle, yawDegrees);
+                        return p;
+                    }
+                    ItemDef natural = !e.IsPlayer && e.Def != null ? Items.Get(e.Def.Weapon) : null;
+                    if (natural != null && natural.Style != MeleeStyle.Swing)
+                    {
+                        double phase = since / MeleeSim.SwingDuration(e.Cooldown);
+                        if (phase >= 1.34) break;
+                        float strike = natural.Style == MeleeStyle.Rake ? MeleeSim.RakeContact :
+                            natural.Style == MeleeStyle.Bite ? MeleeSim.BiteContact : .35f;
+                        p.Row = SpriteSet.RowMelee;
+                        p.Frame = phase < strike ? 0 : 1;
+                        return p;
+                    }
                     float cd = Mathf.Max(0.2f, e.Cooldown);
                     float ready = set.ReadyPortion * cd, swing = set.SwingPortion * cd;
                     if (since < ready || (attackHeld && since >= ready + swing))

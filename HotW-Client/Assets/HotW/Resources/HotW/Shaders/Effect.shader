@@ -4,6 +4,7 @@ Shader "HotW/Effect"
     Properties
     {
         _MainTex ("Texture", 2D) = "white" {}
+        _Lit ("Surface lighting", Range(0,1)) = 0
     }
     SubShader
     {
@@ -20,6 +21,7 @@ Shader "HotW/Effect"
             #include "UnityCG.cginc"
 
             sampler2D _MainTex;
+            fixed _Lit;
             sampler2D _HotWLightTex;
             float4 _HotWLightRect;
 
@@ -52,7 +54,9 @@ Shader "HotW/Effect"
             fixed4 frag (v2f i) : SV_Target
             {
                 fixed4 c = tex2D(_MainTex, i.uv) * i.color;
-                c.a *= tex2D(_HotWLightTex, i.luv).a;
+                fixed4 light = tex2D(_HotWLightTex, i.luv);
+                c.rgb *= lerp(1, min(1.12, light.rgb * 2), _Lit);
+                c.a *= light.a;
                 return c;
             }
             ENDCG

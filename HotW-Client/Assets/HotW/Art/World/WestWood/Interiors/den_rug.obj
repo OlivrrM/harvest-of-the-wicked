@@ -1,0 +1,17 @@
+# West Wood residential / Harvest of the Wicked. 1 unit = 1 tile. Y up. Base at origin.
+# 2 triangles. Alpha clip at 0.5, nearest texel, no mipmaps.
+mtllib den.mtl
+o den_rug
+v 0.97 0.01 0.69
+v -0.97 0.01 -0.69
+v -0.97 0.01 0.69
+v 0.97 0.01 -0.69
+vt 0.0048828 0.9951172
+vt 0.3818359 0.7158203
+vt 0.3818359 0.9951172
+vt 0.0048828 0.7158203
+vn 0 1 0
+usemtl den
+s off
+f 1/1/1 2/2/1 3/3/1
+f 1/1/1 4/4/1 2/2/1

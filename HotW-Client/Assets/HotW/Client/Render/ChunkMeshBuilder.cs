@@ -292,6 +292,30 @@ namespace HotW.Client
 
         // ------------------------------------------------------------------ tiles
 
+        bool TimberWall(int x,int z)
+        {
+            WorldArt.Model post = WorldArt.Attachment("yard_post",0);
+            WorldArt.Model rail = WorldArt.Attachment("yard_rail",0);
+            WorldArt.Model patch = WorldArt.Attachment("yard_patch",0);
+            if (post == null || rail == null || patch == null) return false;
+            Vector3 at = new Vector3(x+.5f,0,z+.5f);
+            WorldArt.Emit(_g,post,at,0,false,false,Color.white,1f);
+            int mask=_map.TimberMask(x,z);
+            for (int turn=0;turn<4;turn++)
+            {
+                Vector3 step = WorldArt.TurnQuarter(Vector3.right,turn);
+                int side=step.x<0?1:step.x>0?2:step.z<0?4:8;
+                if ((mask&side)!=0)
+                {
+                    int variation = (x * 37 + z * 71 + turn * 13) % 7;
+                    WorldArt.Model section = variation < 3 ? rail : patch;
+                    WorldArt.Emit(_g,section,at,turn,false,false,Color.white,1f);
+                    FootShadow(section,at,turn,0f,BlockType.LumberWall);
+                }
+            }
+            return true;
+        }
+
         void Tile(int x, int z)
         {
             byte g = _map.GroundAt(x, z);
@@ -299,6 +323,57 @@ namespace HotW.Client
             byte d = _map.DataAt(x, z);
             if (g == GroundType.Void && b == BlockType.None) return;
             _g.Reserve(512);
+            if (b>=BlockType.PawnBoard || b==BlockType.Pole || b==BlockType.Snapped || b==BlockType.Furnace)
+            {
+                Ground(x,z,g,BlockType.None);
+                if(b==BlockType.Furnace && d==0)return;
+                WorldArt.Model part=WorldArt.Attachment("works_"+(b==BlockType.Atm?"atm":b==BlockType.Rejects?"reject"+(d>>2):b==BlockType.Effigy?"effigy":b==BlockType.PawnBoard?"board":b==BlockType.Furnace?(d==2?"scrap":d==3?"tools":"furnace"):b==BlockType.Snapped?"broken":Support.Meter(x,z)?"meter":"mast"),0);
+                if(part!=null)
+                {
+                    Vector3 pos=new Vector3(x+.5f,0,z+.5f);
+                    WorldArt.Emit(_g,part,pos,b>=BlockType.PawnBoard?(d&3):0,false,false,Color.white,1);
+                    FootShadow(part,pos,b>=BlockType.PawnBoard?(d&3):0,0f,BlockType.LumberWall);
+                }
+                return;
+            }
+            if (b==BlockType.Hoard)
+            {
+                Ground(x,z,g,BlockType.None);
+                int pile=d>>4;
+                HoardPart(pile==0?"wreck":pile==1?"open":pile==2?"spill":pile==3?"tapes":"fan",
+                    new Vector3(x+.5f,0,z+.5f)+WorldArt.TurnQuarter(
+                       new Vector3(pile==0?.079f:pile==3?.057f:-.06f,0,pile==0?-.11f:pile==3?-.085f:.04f),d&3),d&3);
+                return;
+            }
+            if (b == BlockType.MillStock)
+            {
+                Ground(x,z,g,BlockType.None);
+                return; // the stock itself belongs to the exterior house mesh
+            }
+            if (_g.Textured && b == BlockType.Door && TileMap.IsPlayerPlaced(d))
+            {
+                WorldArt.Model gate = WorldArt.Attachment("yard_gate",0);
+                if (gate != null)
+                {
+                    int turns = OrientTurns(x,z,b);
+                    Vector3 at = new Vector3(x+.5f,0,z+.5f);
+                    Ground(x,z,g,BlockType.None);
+                    WorldArt.Emit(_g,gate,at,turns,false,false,TilePalette.Faction(TileMap.OwnerFaction(d)),1f);
+                    FootShadow(gate,at,turns,0f,BlockType.LumberWall);
+                    return;
+                }
+            }
+            if (b == BlockType.LumberWall)
+            {
+                if (!_g.Textured || !TimberWall(x,z))
+                {
+                    _g.PenPlaceholder();
+                    Block(x,z,g,b,d);
+                }
+                Ground(x,z,g,BlockType.None);
+                return;
+            }
+            if (_g.Textured && x >= _world.MainWidth && HouseTile(x, z, b)) return;
 
             if (Scenery.IsScenery(b))
             {
@@ -350,6 +425,19 @@ namespace HotW.Client
             int turns = Scenery.Turns(d);
             float ox, oz;
             Scenery.ModelOffset(b, turns, out ox, out oz);
+            if(b==BlockType.ChainLink || b==BlockType.ChainLinkEnd)
+            {
+                BuildingInfo shop=HousePlan.PawnHouse(_world.Buildings);
+                if(HousePlan.ShopFence(shop,x,z,turns))
+                {
+                    WorldArt.Model rail=WorldArt.Attachment(b==BlockType.ChainLink?"works_rail2":"works_rail1",0);
+                    if(rail!=null)
+                    {
+                        WorldArt.Emit(_g,rail,new Vector3(x+.5f+ox,0,z+.5f+oz),turns,false,false,Color.white,1);
+                        return;
+                    }
+                }
+            }
             if (_g.Textured && WorldArt.BlockHasArt(b))
             {
                 bool usedPiece;
@@ -489,10 +577,15 @@ namespace HotW.Client
                     break;
                 case BlockType.LumberWall:
                 {
-                    Color side = Vary(new Color(0.58f, 0.43f, 0.27f), x, z, 0.06f);
-                    Color top = new Color(0.66f, 0.5f, 0.32f);
+                    Color side = Vary(new Color(.29f,.25f,.22f), x, z, .04f);
+                    Color top = new Color(.32f,.27f,.24f);
                     if (TileMap.IsPlayerPlaced(d)) top = TilePalette.Mix(top, TilePalette.Faction(TileMap.OwnerFaction(d)), 0.35f);
-                    Wall(x, z, b, side, top);
+                    TileMap.Shape shape=_map.HitShape(x,z,false);
+                    for(int part=0;part<shape.Count;part++)
+                    {
+                        TileMap.Box board=shape[part];
+                        Box(board.Left,board.Bottom,board.Right,board.Top,0,part==0?1.05f:1.03f,side,top,255,0,true);
+                    }
                     break;
                 }
                 case BlockType.Door: PlacedDoor(x, z, d); break;
@@ -1177,6 +1270,7 @@ namespace HotW.Client
             soft = 0.22f;
             switch (b)
             {
+                case BlockType.LumberWall: soft = .23f; return .46f;
                 case BlockType.Car: soft = 0.3f; return 0.65f;
                 case BlockType.WheelieBin:
                 case BlockType.Drum:
@@ -1315,7 +1409,7 @@ namespace HotW.Client
             Color fac = TilePalette.Faction(TileMap.OwnerFaction(d));
             Color frame = new Color(0.36f, 0.24f, 0.14f);
             Color frameTop = TilePalette.Mix(new Color(0.46f, 0.32f, 0.19f), fac, 0.6f);
-            Color plank = Vary(new Color(0.55f, 0.38f, 0.22f), x, z, 0.05f);
+            Color plank = Vary(new Color(.32f,.26f,.22f), x, z, .04f);
             Color band = TilePalette.Mix(new Color(0.4f, 0.28f, 0.16f), fac, 0.7f);
             Color iron = new Color(0.78f, 0.7f, 0.45f);
             const float h = 0.95f, lintel = 0.8f;

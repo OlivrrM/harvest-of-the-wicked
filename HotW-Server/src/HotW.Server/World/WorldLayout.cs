@@ -35,7 +35,7 @@ public static class Noise
     }
 }
 
-public enum SpawnCategory { Guard, Vendor, Boss, Hollow, HollowBoss, Cache }
+public enum SpawnCategory { Guard, Vendor, Boss, Hollow, HollowBoss, Cache, StrayDog, Resident }
 
 /// <summary>Where generated NPCs live. Faction spawn points draw from the faction's population when they respawn.</summary>
 public sealed class SpawnPoint

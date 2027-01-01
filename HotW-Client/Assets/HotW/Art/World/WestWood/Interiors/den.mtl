@@ -1,0 +1,3 @@
+newmtl den
+Kd 1 1 1
+map_Kd den.png

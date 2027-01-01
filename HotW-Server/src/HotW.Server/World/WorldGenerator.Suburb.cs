@@ -222,7 +222,18 @@ public static partial class WorldGenerator
         s.Budget += lone;
         ScatterHomes(s, Math.Min(s.Budget, 2));
 
-        foreach (Home h in s.Homes) DressHome(s, h);
+        // Consume the normal decoration rolls so swapping tenants never shifts the seeded map.
+        var pawn=HousePlan.PawnHouse(g.L.Buildings);
+        foreach (Home h in s.Homes)
+        {
+            if(h.B!=pawn){DressHome(s,h);continue;}
+            var before=(byte[])g.Map.Block.Clone();
+            DressHome(s,h);
+            for(int i=0;i<before.Length;i++)
+                if(before[i]==BlockType.None && g.Map.Block[i] is BlockType.Mailbox or BlockType.WheelieBin
+                    or BlockType.CurbBag or BlockType.Chair or BlockType.Drum or BlockType.Hedge)
+                    g.Map.SetBlock(i%g.Map.Width,i/g.Map.Width,BlockType.None,0);
+        }
         FireDrums(s);
         // Two cars at least (now and then three), so both car models are seen.
         ParkedCars(s, g.Rng.Chance(0.3f) ? 3 : 2);
@@ -265,6 +276,26 @@ public static partial class WorldGenerator
         // Players of the faction appear on the main street, near the middle of the neighbourhood.
         v.SpawnX = v.Bx + 0.5f;
         v.SpawnZ = mz + 0.5f;
+
+        // Keep two strays on opposite sides of the street and one along a trail into the woods.
+        // This uses neither the terrain RNG nor any tile edits, so existing worlds keep their layout.
+        void Stray(int x, int z) => AddSpawn(g, EntityTypes.StrayDog, FactionId.Pests,
+            x + 0.5f, z + 0.5f, 4f, SpawnCategory.StrayDog);
+        Stray(Math.Max(xa, v.Bx - 8), mz);
+        Stray(Math.Min(xb, v.Bx + 12), mz);
+        float best = float.MaxValue;
+        int edgeX = 0, edgeZ = 0;
+        foreach ((int tx, int tz) in s.Tracks)
+        {
+            float distance = Dist(tx, tz, v.Bx, mz);
+            if (distance < 20 || g.Map.BlockAt(tx, tz) != BlockType.None) continue;
+            float score = Math.Abs(distance - 29f) + MathUtil.Hash01(g.Seed + 311, tx, tz) * 5f;
+            if (score >= best) continue;
+            best = score;
+            edgeX = tx;
+            edgeZ = tz;
+        }
+        if (best < float.MaxValue) Stray(edgeX, edgeZ);
         Log.Info($"World: The Wicked's neighbourhood has {Count(s.Homes.Count, "house")}, {Count(s.Fences.Count, "fence section")} and {Count(s.Cars, "parked car")}.");
     }
 

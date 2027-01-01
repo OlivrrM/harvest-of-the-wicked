@@ -2,6 +2,1050 @@
 
 The build number goes up by one for every delivered set of changes. The game shows it at the top left of the screen, and the server prints it when it starts.
 
+## Build 179
+
+- **Pawn shop**. Frayed the runner and mats, scuffed the display timber and cracked the corner of the watch case.
+- **Cinder Maw**. Added heat fractures, flaking iron and soot on the stack. The flames keep their original warm colour, size and count and now sample at 56 pixels per tile.
+- **ATM**. Added a battered rain hood, worn keys and a dim green tube with a waiting cursor. Raised keypad and transaction volume while preserving the quieter rapid presses.
+
+## Build 178
+
+- **Pawn shop**. Redrew the signs, dollar and diamond marks, shelf contents and gun cabinet directly at their final texture sizes. Replaced the round dial on the utility pole with a vented fuse box.
+- **Cinder Maw**. Weathered the ironwork and darkened the base. The chimney now emits drifting soot with irregular textured edges.
+- **ATM**. Separated the short terminal wake-up from four changing keypad taps. Rapid presses play more quietly. The cash motor and rejection buzz follow server receipts.
+
+## Build 177
+
+- **West Wood**. Repainted pawn shop, utility and Cinder Maw props at 56 texels per tile. Tapered the poles, tilted the arms and weathered the meter boxes. The entrance light and its halo now follow the lantern on each house rotation.
+- **Residents**. The shop assistant uses mirrored profiles for errands and carrying. Retired the F12 four-direction comparison.
+- **ATM**. Added low-bit terminal pulses, detuned echoes and a lower rejection buzz over the mechanism.
+
+## Build 176
+
+- **Cash machine**. Moved the ATM clear of doorways, reserved access through the yard and brought visitors closer to the controls. Rebuilt the interface with a green screen and separate keys for exchange, deposit and withdrawal. Updated the machine sounds. All cash totals now include cents.
+- **Pawn shop**. Limited the ironwork to the shop lot. Moved the dollar sign outside, added two faded floor coverings and closed the broken faces on the stone figure. Reworked silhouettes and moved fine details into textures.
+- **Cinder Maw**. Broader, taller smoke made of small drifting soot clusters.
+- Protocol 53 and generator 15 are unchanged.
+
+## Build 175
+
+- **West Wood ATM**. Change 100 cents for a dollar in either direction. Deposits survive death and are shared across your characters on this server. Residents visit the machine outside the pawn shop.
+- **Pawn shop**. The assistant walks up to displays, handles different pieces of stock and breaks a sweat during close calls. Added a door chime, worn rug, wall plaque, yard clutter, effigy, railings and a night light. Increased default bids for tiered gear, jawbones and planks.
+- **World and controls**. Burning barrels have nearby fire audio. Meter sparks follow the electrical buzz. Changed the Maw smoke and drop prompt. Disabled secondary attack input for melee weapons without a dash.
+- **Inventory**. Swapped Bags and Instance Climate, simplified the permanent bag label and added cash totals at the broker, explicit sale quantities, a quest marker and a full inventory warning in loot windows.
+- Restart client and server together for protocol 53. Existing saves carry over.
+
+## Build 174
+
+- **West Wood pawn shop**. The broker shows inventory in conversation. A small shop hand examines, sorts and presents parcels, occasionally fumbling a glass jar. Added a ticking clock, four-direction gestures and localised stock sounds. The shop has barred windows, a lower roof, a worn cash board, additional displays and a clearer route around the counter.
+- **Bags and climate**. Open bags to see every row together. The panel switches to a capacity and cash summary. Instance Climate replaces the unused action.
+- **Cinder Maw**. A dirt trail now leads from the block to a clearing. The Maw has a narrower stack, a flared hood, broken masonry and slag. Two street poles sit beside the roads with clearance around the crossarms.
+- **Protocol 52**. Update client and server together. Existing realms use generator 15.
+
+## Build 173
+
+- The bag socket sits beside the window title. Pockets 5–8 stay on the HUD when equipped, with belt storage underneath the title.
+- The Pawnbroker holds each sale for one or two game days. Up to four distinct listings rotate each day at five times the current bid, with a 9¢ minimum per piece. Currency exchange has moved out of the broker’s services. Cent uses the Coin handling sounds.
+- West Wood’s pawn shop has a worn fascia, barred glass, paper notices, a lower counter and small displays. The Pawnbroker and Ash Tender have individual clothing, voices and portraits.
+- The Cinder Maw sits in a woodland clearing. The Ash Tender fetches scrap before each throw. A fuel-dependent flare and roar accompany the burn. Fewer cables cross town, and only nearby pole boxes buzz.
+- Build both sides together for protocol 51. The world generator stays at 15.
+
+## Build 172
+
+- West Wood has a local pawn shop. Sell a piece or stack for cents, exchange money and buy back goods at a markup. Quotes reflect time and local supply. Only player sales stock the shelves in this build.
+- A keeper feeds the new neighbourhood furnace. The burn prompt identifies where pocket drops convert to XP. Broken power lines at the ends of the grid are lethal. Designers can adjust each item’s Fuel power and Pawn value.
+- The extra bag extends the hotbar. Hoarder storage accepts directed drags and has its own sounds. The Sawyer and Hoarder have new dialogue. Four Stray Dogs now vary where they appear.
+- Added volume and UI scale settings, increased ambience and Tab look-ahead, and revised the plank and fallback icons. Removed Field Notes. Paused Forestry while retaining saved progress. The verified admin wipe clears local cartridge progress too.
+- Protocol 50 requires updating the Windows player and server together.
+
+## Build 171
+
+- Help and Escape share The Wicked’s red forest, aged frames and iron buttons. H opens controls and optional field notes. Removed the permanent hotkey reminder and shortened HUD hints.
+- Forestry uses a pine icon and a six-colour progress bar. The first ordinary tree earns 1 XP. The tab unlocks at rank 1. Rank costs are 10, 15, 20, 30, 45, 60, 80 and 100 XP, then 100 per rank. Existing progress carries over. The designer shows the updated costs and reward.
+- Missing artwork uses a 32×32 version of the original red question mark.
+- Protocol remains 49. Restart both client and server for the shared progression change.
+
+## Build 170
+
+- Four illustrated panel buttons open Professions, Bags, Help and Menu. Press B to fit one extra bag and two belts. The first four pockets are permanent. Items awaiting art use the same red question mark in the game and designer.
+- Fell a tree to discover Forestry in Professions (P). One tree earns one XP. The first ranks cost 1, 3, 5 and 7 trees. Forestry is saved on the character through death. Better tools require one Forestry rank per tier above the first.
+- Washed Larvae lead moving Maggots and plant their jaws with a short step. PvE warnings against players keep their timing.
+- Admins can open F3 and press End in the world, on death or at the roster to respawn as The Wicked on the selected realm. This preserves other characters and the bank.
+- Protocol 49 carries Forestry progress and the admin respawn request. Update client and server together.
+
+## Build 169
+
+- Increased the damage needed to sever each section of Washed Larvae, keeping overall health at 174 to 198. Damage to a section still counts towards the same health bar.
+- Four quiet scuttles follow the gait. Reworked detection, pincer, injury and death sounds and gave the Larvae its own spit launch and impact. Audition them in the designer.
+
+## Build 168
+
+- Washed Larvae now spawn at levels 4 to 5 with 174 to 198 HP. The armoured end takes sustained damage to cut. Each section lost weakens their resistance to knockback and slowness.
+- Watch for a counterbite after a cut. The orange mark locks in place. The faster spit cycle also gives less time between volleys.
+- Added ridged horn, worn claws, recessed eyes and a split face plate. The designer shows damage to sever each section and the new timings.
+
+## Build 167
+
+- Washed Larvae have warmer, darker folds and wider, splayed front claws. The shadow follows the belly from the head to the last attached section. Severing still removes health immediately and bleeding remains visual.
+
+## Build 166
+
+- Added Washed Larvae, a rare full-moon predator in West Wood. It hunts Maggots, scuttles in curves and attacks with Pincer Bite or three globs of toxic spit.
+- Any of the five sections behind the head can be severed. Lost parts take their remaining HP with them. The wounded front bleeds and keeps fighting.
+- Added the creature, bite, previews and rewards to the designer. Protocol 48 carries body positions, hit locations and the three-shot volley. Restart the server and client together.
+
+## Build 165
+
+- Fixed chat typing when HUD labels and chat history change. Press Enter or keypad Enter to write and send, or / to start a command. Escape cancels chat without cancelling building.
+- The slash shortcut now handles the opening character even when Unity delivers it several frames later.
+
+## Build 164
+
+- Removed the wilderness music player and track from the client for now. Environmental sounds, roof leaks and cartridge audio are unchanged. Protocol 47 stays compatible.
+
+## Build 163
+
+- West Wood occasionally plays a vocal-free edit of Interlude in the wilderness. The instrumental fades as you approach the village. Indoors, settlements and the CRT stay free of wilderness music.
+- The roof leak now alternates three quieter taps and splashes on damp boards.
+- Protocol 47 adds the player biome. Update the Windows client and server together. No changes to world generation or saves.
+
+## Build 162
+
+- Reduced the level of the day, night and indoor ambience. Five new distant noises play at irregular intervals, with the most unsettling calls reserved for night.
+- Replaced the Rat and Maggot detection calls with a torn screech and a two-stage growl. Both takes are available in the designer.
+- Opening remains uses the sound of pulling tissue apart, without the water effects.
+
+## Build 161
+
+- Footsteps follow movement, terrain, water and indoor floors. Nearby residents, other players, dogs and rats have quieter movement.
+- West Wood has distinct day, night and indoor ambience. Gusts, wire, insects and distant sounds intensify after sunset. The roof leak and crow takeoffs have spatial audio.
+- Enemies call when they target you. Preview both takes in the designer. Opening remains now sounds like rummaging through flesh.
+- Jaw Collection grants 30 XP and $5. Only the cash appears on the card. The three red-eyed residents display as Civilian. Peons retain their name.
+- Use the updated server and client together. Protocol 46 and world generator 15 keep their existing layouts.
+
+## Build 160
+
+- The Hoarder shouts in three beats with red lettering, a unique performance and a six-pose portrait. Flies buzz by the can, following its position and distance.
+- Remains, dropped bags, rewards and timber each have a distinct opening sound. Picking up another stack does not replay it. Audition the new clips in the designer.
+- Jaw Collection pays a hidden 15 XP alongside $5 once per character.
+- Chat folds to recent lines above the HUD. Enter opens history and input. Realm, faction and whisper text are distinct. Notices stay in history without doubling up in combat.
+- Protocol 46 and world generator 15 are unchanged.
+
+## Build 159
+
+- Repacked the salvage art at 32 texels per tile. Dimmed the cartons, skewed stacks and scattered spilled belongings around the Hoarder's house and yard.
+- The Hoarder has a drooping hood, a shoulder bag and new dialogue. A scrunched tuna can attracts flies and a green haze in the corner. Press F near it to provoke a response.
+- Speaking portraits sample a square from the actual sheet dimensions. The top edge no longer borrows pixels from another speaker.
+- Your bags follows the live inventory and accepts unequipped gear directly. The banker refreshes the server's choices when inventory changes.
+- Dollars are Currency. Their ID, stack limit and rustling sound are unchanged. Restart client and server for protocol 46.
+
+## Build 158
+
+- The Hoarder moved into a West Wood home. Look for cartons, a desk fan and a discarded TV out front. His bank, portrait and voice are also available in the designer.
+- Rent four permanent slots for $2, then $4, $8 and so on. Pay in parts when the cost exceeds your pack capacity. Storage is personal and shared across all characters, factions and realms on the same server. Death leaves stored items intact.
+- Removed the rectangular backing behind the Jaw Collector's bones. The wall shows through the gaps.
+- Restart both sides for protocol 45. Existing worlds keep their terrain and house locations.
+
+## Build 157
+
+- Plank walls have flat collision along connected boards. Restart client and server together for protocol 44.
+- UI clicks stay captured until release. Entity hover follows the rendered sprite. NPC rings fit the model and repeated ability warnings share a single position.
+- X resets the camera instantly. Gun aim snaps into position and Tab toggles a view with more space ahead.
+- Raised dialogue volume, revised the Jaw Collector's second line, brightened her shelf and removed quest references from the jawbone description.
+- Existing stackable items now hold 200 per pocket except Light Ammo at 300. Old cash stacks split as space permits. Equipment and cartridges remain single items.
+
+## Build 156
+
+- Overhead HP changes immediately. The lost segment dissolves in place as gold pixels over 0.3 seconds.
+- Pointed gold streaks shoot out from the player on level-up. They replace the circular ripple. The original knockback and central light are unchanged.
+
+## Build 155
+
+- Overhead health bars show the remaining HP immediately on impact.
+- The level-up burst uses higher-resolution light and rays. The knockback radius, timing and strength stay the same.
+
+## Build 154
+
+- Restyled overhead names, health and cooldown bars, interaction prompts, casting and hit numbers. Kept the quest markers. Removed the Esc resolution toggle and retained the scale controls.
+- Plank posts and connected boards now have matching movement and combat hitboxes. The placement preview shows their footprint.
+- Gaining a level sends out a brief burst of light and sparks, pushing nearby hostile creatures away. Added a dedicated sound.
+- The skull opens its jaws over the last view of the world before the death summary. Press Esc to skip the transition.
+- Added player sound previews, level-up radius and plank placement notes in the designer. Protocol 43 and existing saved data are unchanged.
+
+## Build 153
+
+- Let the Sawyer's hood hang over the collar throughout his six talking poses. The NPC designer now previews the same portraits used in conversations.
+- Replaced the hollow console knocks with quiet electronic controls, soft sliding cartridges and a brief CRT hum. Both cartridge previews play the new 11,025 Hz sounds.
+- Corrected the Lumber Axe help text to refer to the X on the tree.
+
+## Build 152
+
+- Slowed the Jaw Collector's italic reveal to 1.95 seconds. A low metallic echo fills the 2.85-second pause in her voice and portrait motion.
+- Reshaped the Sawyer's shoulders, collar folds and apron. He stands against the same mill boards both indoors and outside.
+- Added sounds for opening, navigating, inserting, swapping, powering up, stopping, ejecting, a jammed action and closing the console. These and the Collector's cue are available in designer previews.
+
+## Build 151
+
+- Added Paper to the item designer and assigned it to Dollars. Lifting and placing folded bills have separate rustles.
+- The Jaw Collector stops moving and speaking while the italic sleeve description fades in as one line, accompanied by a low breath.
+- Reframed the Sawyer against his mill to show the robe and apron. He asks players to bring the wood here.
+- Added a textured console deck, cartridge art and tooltips, matching controls below the CRT, and controller bumper selection. Console offers carry a revision in protocol 43.
+- Replaced the chopping ring with an animated cut X and a short double-hit popup. The scoring area is unchanged.
+
+## Build 150
+
+- West Wood conversations replace the centre portrait with the speaker. Added five role portraits, local backdrops, individual whispered syllables, gradual dialogue and item previews. Give new residents role names until the owner names them.
+- The Jaw Collector wants five intact dog jawbones and pays $5 once. Mounted her shelf against the wall. The Sawyer has a new work apron, patched hood and smaller selection ring.
+- Reworked mist to keep red grass visible and to soften contact shadows. Local light clears the haze. Tree strikes always cut right to left, with alternating attacks elsewhere.
+- Added an admin-only reset. Open F3 and press Ctrl + Delete twice within seven seconds to erase your own characters on all realms, pending rewards and victories. Login and admin access remain.
+- Updated the designer and advanced the network protocol to 42. Restart the server and client together.
+
+## Build 149
+
+- Added Miss Pearl, Jaw Collection, a shelf of tiny jaws, Dollars and Ellis the Sawyer. Ellis alternates between the shop and its yard. He sells the Lumber Axe for $3.
+- Gave the sawmill stacks solid footprints and cleared the interfering chair and window haze. Night brings two drifting layers of cool ground mist. Warm window lights still show through.
+- Turned both chopping edges into the strike. A smaller amber mark indicates double damage. Trees give 3–5 Wood. Manual drops play a material sound and a ground impact on confirmation.
+- Added primary DPS to weapon cards and a colour comparison page to the designer. Existing items retain Standard quality.
+- Protocol 41. Restart the server and Windows client together. Generator 15 stays unchanged.
+
+## Build 148
+
+- The Carrion Crow has a more deeply hooded eye, exposed throat and hooked, split bill. Painted plumage follows the joints of its existing attack cycle. Reduced grain on the feathers, face and throat across all 24 poses. Updated the designer preview and attack icon.
+- Walls and player-built doors use dark vertical wood siding, stained sills and soft contact shadows. Painted door fittings retain the faction stripe. Simplified the workshop, loose wood and stacked lumber. Fine joinery, seams and wear now live in the atlas. Darkened the Plank item artwork.
+- Visual changes only. Protocol 40 and generator 15 remain unchanged.
+
+## Build 147
+
+- Carrion Crow replaces the Ditch Heron using the same IDs and voice. Short airborne protection, one fast follow-up on contact and a buried beak on a miss. Ambient crows stay separate.
+- The Lumber Axe bites into trunks. A moving weak spot doubles chopping damage. Trees tip over and leave a timber pile with its own loot seal.
+- A boarded West Wood house contains the sawmill. Cut two Wood per Plank and build connected scrap walls in the wilderness.
+- Updated the designer and its preview art. Protocol 40, generator 15. Restart both sides.
+
+## Build 146
+
+- Added the Ditch Heron to the Wicked wilderness by day and night. It steps across the target, commits to a narrow stab and gets its bill stuck after a miss.
+- Added native-resolution creature motion, a strike icon, a single stabbing streak and four 11,025 Hz cues. The designer includes both retail definitions and previews. The heron shares the Rat gear table.
+- Rebuild both sides together. Protocol 39 and world generator 15 are unchanged. Add Ditch Heron to any explicit creature list to enable natural spawns there.
+
+## Build 145
+
+- Softened the Stray Dog's hurt bark. Its two bite sounds now lead with breath and snapping teeth. The NPC preview uses the same recordings.
+
+## Build 144
+
+- Increased hit knockback and slow for players and enemies. A timely follow-up hits with 25% more push. Hardiness reduces damage and knockback. Quickness resists slows.
+- Added blue right-click controls with 16px icons for Dash, Cast and Aim on weapon tooltips.
+- Reworked the Wicked death cry and swing effects. Added bag, door, reload and seven material sound pairs for inventory handling and loot. Choose and preview materials in the item designer.
+
+## Build 143
+
+- Deepened the Wicked's hit grunt and death groan. Both use human voice recordings at 11,025 Hz. The hit keeps its short impact and the death voice falls away into a breath.
+
+## Build 142
+
+- Added 11,025 Hz combat sounds for the four melee styles, all six enemy specials and weapon attacks. Alternate takes rotate without immediate repeats. The Wicked has a short human hurt sound. Rats, stray dogs and maggots have their own hit and death sounds.
+- The designer can play weapon and enemy attacks, including both phases of each special. These previews leave the character and item data unchanged.
+
+## Build 141
+
+- Increased knockback and the brief slowdown on damage for players and mobile NPCs. Hardiness reduces both effects by 1% per point, up to 80%. The equipment and NPC previews show the movement penalty.
+
+## Build 140
+
+- Aligned button and transfer toggle highlights with the mouse in the reduced-resolution menus, including Enter World on the character screen. The native click targets and keyboard controls are unchanged.
+
+## Build 139
+
+- Set the red corners of the Wicked bag and loot windows into worn iron with an uneven enamel finish and a softer glint.
+
+## Build 138
+
+- Painted the three loot emblems over their existing renders. The skull, sack and chest keep their shapes and colours, with more defined shadows and hand-placed highlights.
+
+## Build 137
+
+- Replaced the desaturated loot emblems with new full-colour renders of a broken cranium, a tied cloth sack and an iron-bound oak chest. All three use side lighting and a narrower bronze rim.
+
+## Build 136
+
+- Desaturated the three loot emblems and their metal rims. Softened the skull highlights, dimmed the red glint in the sack and narrowed the cold light under the chest lid. The empty slots and item art are unchanged.
+
+## Build 135
+
+- Repainted the empty gear and storage slots in subdued tones. Open pockets show folded cloth and unavailable pockets show a worn lock in dark red.
+- Reworked the remains, loot bag and reward emblems at 64 pixels with a tarnished bronze rim. Inventory item paintings remain unchanged.
+
+## Build 134
+
+- Matched empty Wicked revivals to the current creation kit. Existing equipped items are untouched.
+- Kept the dragged item centered on the pointer across both HUD resolutions. Added illustrated item cards, engraved empty slots, folded lining for open pockets and dim red locks for unavailable ones.
+- Rebuilt loot around clickable icon rows with counts, source seals, paging, Take all and a single close control. Server revisions protect against stale selections in shared loot.
+- Published the Frayed Canvas Bag and Worn Pouch Belt under the existing container IDs. Rats and Maggots independently roll 2% for a bag and 0.75% for a belt. The designer displays capacity and socket type.
+- Indoor daylight fades into a central overhead light at dusk. The CRT remains independently lit.
+- Protocol 39 requires a matching client and server. Generator 15 and saved inventory layout are unchanged.
+
+## Build 133
+
+- Repainted Jumpy Coupe and Cube Fall as 32×32 inventory icons with worn plastic housings, brass contacts and individual illustrated labels. Both now regenerate with the rest of the item artwork and appear in the designer.
+
+## Build 132
+
+- Completed the retail icon set with 44 chain variants, T3–T5 robes, both tiers of Vanish, Fear and Blind, and three designer-only creature attack icons. The original 13 PNGs are unchanged. Cartridges now share the other items’ point-filtered, uncompressed import settings.
+- Added [illustrated art direction and creation notes](Designs/ItemIcons.md). The designer's check reports published retail coverage and lists any missing IDs. Drafts can still use initials.
+
+## Build 131
+
+- Gave the Threadbare Charcoal Robe a stretched collar and a nicked cuff so the T1 fabric looks more worn beside the T2 gown.
+
+## Build 130
+
+- Painted 32×32 icons for the Pitted Boot Knife, Worn Dirk and Crude Metal Baseball Bat.
+- Kept the original T0–T2 robe cuts. Reduced the safety pin and fraying, softened the waist on the threadbare robe and replaced the patched gown’s rope with a fold. Stats and drops are unchanged.
+
+## Build 129
+
+- Painted 32×32 icons for the Razor-edged Box Cutter, Lumber Axe, Notched Jackknife, Tattered Black Robe and Threadbare Charcoal Robe.
+- Changed the Patched Crimson Gown to the Patched Black Gown and repainted its icon. All six retail robes now use black or near-black cloth. The items retain their IDs, stats and loot chances.
+- Set tiers in pale gold bold serif with a black outline for contrast over light artwork. Added the tier to the designer's item preview.
+
+## Build 128
+
+- First three 32×32 retail icon studies for the Kitchen Knife, Patched Crimson Gown and Glass-Gem Ball Chain of Invocation.
+- The designer shows the same artwork in its list and preview. Items without icons keep their initials.
+
+## Build 127
+
+- Health and weapon resources now use stepped six-colour shading with small dithered transitions. XP and training keep their previous finish.
+- Sharpened lettering at reduced UI resolution and adjusted the smallest type sizes.
+- The brighter portrait frame sits in front of the bottom rail again. The idle glance keeps the sleeve below the crop. The skull now sits inside the hood and shares its light and shadow.
+
+## Build 126
+
+- The Wicked portrait follows the character's glance over his raised sleeve. Added more frames to the glance, breathing and hit reaction.
+- Death immediately shows the full skull with its jaw open. The same pose remains on the death screen.
+- Softened the bottom rail and continued its edge through the portrait frame.
+
+## Build 125
+
+- The Wicked portrait breathes quietly between occasional glances. Wounded and critical poses lower the head and shift the forest from red through amber to cold slate. One eye flickers, then fails. The frame now uses worn iron and a thin brass edge.
+- Hover over weapon training to see current and required progress in the bar. Stat tooltips separate the total, base and gear values from the effect. Removed the white dot explanation from the minimap and toned down the shine on bold lettering.
+- The interface and fonts now render at 87.5% resolution by default. Switch back to native resolution beside the scale controls in the Esc menu. This leaves the world and CRT resolutions unchanged.
+
+## Build 124
+
+- The Wicked portrait snaps back when hit. The forest loses colour as health drops, one eye falters and death reveals a skull under the hood.
+- Added thornwork to the portrait and a matching forest window around the expanded inventory. The previous neutral frame remains available.
+- Centred the training bar below the weapon, moved the explanation into its tooltip and added shadows and warm highlights to the panel lettering.
+
+## Build 123
+
+- Removed the large section headings and reduced the character name to match the other text.
+- Restored the weapon training bar under the equipped weapon. Hover for exact progress.
+- Added red mist, layered pines, overhanging branches and a perched crow to The Wicked's panel. Rebuilt the animated portrait from the player model's hood proportions and dark cloth palette.
+
+## Build 122
+
+- Replaced the placeholder status panel with The Wicked's iron frame and animated 64 × 64 portrait. The portrait changes at 80% and 50% HP and bows on death.
+- Added a rotating minimap and grouped stats, health, weapon resource, XP, equipment, inventory and containers. Hover over the weapon bar to see training. Open the extra rows with B or the new All bags button. Removed the faction standings from the panel.
+- Added PT Serif for reading and Creepster for headings. Kept the same viewport height, controls and item artwork.
+
+## Build 121
+
+- Renamed the six retail robes without changing their stats, IDs or drop rates.
+- Removed the floating names above houses, including the one with the console. Damaged houses still show their health and fire warnings. The prompt beside the CRT stays available.
+
+## Build 120
+
+- Replaced the three placeholder Shift effects with Vanish, Fear and Blind I–II. Existing T1 and T2 drops keep their odds. Saved T3–5 prototypes load as T2. See [West Wood balance](Designs/Balance.md) for ranges and cooldowns.
+- Added detection and line-of-sight checks, erratic NPC flight and blind attacks, a timed ground volley and pixel effects. The designer limits active effects to T1 and T2 and keeps the remaining tiers available for placeholders.
+- Protocol 38 requires matching client and server builds. Generator 15 is unchanged.
+
+## Build 119
+
+- Revised the robe names and Hardiness curve. Staggered the larger bonuses across the nine stat chains. Each chain describes one stone. Item art stays on the existing placeholders.
+- Added generic Healing Burst, Area Blast and Speed Boost gear I–V using existing ability IDs. T3 and T5 unlock extra effects. The designer previews the same tier details as the client.
+- Rats and Maggots can drop T1 and T2 abilities. See [gear and drop rates](Designs/Balance.md). Weapon reach and intervals are unchanged.
+- Protocol 37 and generator 15 are unchanged.
+
+## Build 118
+
+- Rebalanced the retail melee line, Lumber Axe, Rat Swipe and Maggot Bite. The Stray Dog remains the starter encounter.
+- Revised T0–4 robe names and added Lined Black Robes at T5. Every step adds one Hardiness.
+- Added 45 stat chains, with one style per tier and a stone colour per stat. The three weapon proficiency lines gain one utility point from T2.
+- Added West Wood loot tables for Stray Dogs, Rats and Maggots. Only the two wilderness enemies roll cartridges. The designer now shows equipment odds by type and tier.
+- See [West Wood gear and loot](Designs/Balance.md) for the numbers. Protocol 37 and generator 15 are unchanged.
+
+## Build 117
+
+- Rendered the Rat 10% larger with its low profile intact. Added darker sockets, a cold catchlight, clumped fur and stained gums. Updated the shadow and designer preview. Hitboxes and combat stay the same.
+
+## Build 116
+
+- Re-rendered all 18 Rat poses with a low, narrow head, smaller ears, a higher rump and a long, tapering tail. The standing silhouette is 26 pixels high, down from 48 at the same pixel density. The contact shadow and designer preview follow the new proportions. Combat and collision are unchanged.
+
+## Build 115
+
+- Hold primary to alternate a right-to-left swing with a backhand. Releasing resets the sequence. Wicked has new standing and moving return poses for blades and axes, plus a full dash cut.
+- Level 2–3 Rats with 21–30 HP join the default wilderness population outside West Wood. They skitter around targets and use a single ordinary swipe. Servers with a custom Gameplay.Creatures list can add "Rat" to enable them.
+- Added Rat and Rat Swipe to retail content in the designer and Skitter to combat movement.
+- Restart both client and server for protocol 37. Existing worlds are kept.
+
+## Build 114
+
+- All six enemy special warnings use deeper crimson with a narrow bright highlight and stronger dark outline. The orange melee warnings, damage, reach and timing are unchanged.
+
+## Build 113
+
+- Enemy melee warnings are orange. Special attacks have a brighter red boundary and moving highlight.
+- Each special has its own edge detail, also identified in the NPC preview. The safe centre of Pulse stays clear. Timing, damage and range are unchanged.
+- Protocol 36 and existing worlds carry over.
+
+## Build 112
+
+- Ordinary enemy melee warnings now use blood red with a dark outer edge. Lunges, shoves and ranged specials keep their warmer red-orange markings. The attack areas, timing and damage are unchanged.
+- The NPC preview and help identify the new melee colour. Protocol 36 and existing worlds carry over.
+
+## Build 111
+
+- NPCs warn before ordinary melee hits. Watch for a notched steel edge around the attack and a glint closing inward. Special attacks retain their red-orange markings.
+- Mobile melee enemies can step into an attack. Only the strike hurts. Sidestep after the aim locks and use the recovery to fight back. Throws, volleys, charges and Toxic Spit can anticipate steady movement. The Stray Dog keeps its simpler pursuit.
+- Choose from seven movement patterns on the NPC Overview tab. The Maggot curls towards its prey and pauses between movements.
+- Restart both sides for protocol 36. Existing worlds are kept.
+
+## Build 110
+
+- The Maggot’s Toxic Spit now deals 36–40 base damage. Maggot Bite stays at 21–23. Wilderness bonuses and defences still apply.
+- Under NPCs → Combat → Special damage, give each attack a fixed value or its own range. Clear a field to restore its weapon-based damage. Automatic shows separate settings for each available special.
+- Protocol 35 and existing worlds are unchanged. Restart the server for the new damage and reopen the designer for the controls.
+
+## Build 109
+
+- Under Items → New item, start with blank armour, a chain or an ability while keeping the retail filter on. Armour and chains support stat bonuses. Chains can also have a passive.
+- Name an ability and save its draft to use it in loot tables or individual drops. It starts at Tier 1 and can be equipped. Until it gains an effect, pressing Shift or Y gives a short message and uses no cooldown.
+- The Maggot has deeper bruised folds, a dark throat and short inward-curving hooks. Its size, pixel density, stats and attacks are unchanged.
+
+## Build 108
+
+- Re-rendered all 24 Maggot poses at their intended size. The Maggot now uses the same 64 pixels per tile as the Stray Dog at 100% scale.
+- Matched the shadow and Toxic Spit to the new frames and updated the designer preview and scale help. Combat and collision are unchanged.
+
+## Build 107
+
+- Toxic Spit winds up in 0.35 seconds and lands 0.65 seconds later. The cooldown, damage, slow and 0.60-tile radius are unchanged.
+- The mouth and airborne glob share a darker green core and halo. A broken slick with small droplets replaces the radial stain.
+- The designer lists cast and flight times. Restart both sides for protocol 35.
+
+## Build 106
+
+- Lowered the Maggot’s back and darkened the segmented skin with rusty shadows and narrow highlights.
+- Toxic Spit follows a low arc with the orb’s animated wake and lighting, a thin thread of ooze and falling droplets. Its warning and damage radius are now 0.60 tiles, down from 0.88. Impact leaves a brief splash with no lingering damage. Other volleys are unchanged.
+- The designer shows the updated radius and sprite. Use matching builds on protocol 34.
+
+## Build 105
+
+- Maggots lob one glob at a fixed landing circle. The warning lasts 1.5 seconds including the arc. Crossing under it is safe. Damage and slowing apply at impact within 0.88 tiles of the centre.
+- Reduced the Maggot’s size and mouth, arched its segmented back and deepened its underside shading. Added a broad contact shadow and muted, low-resolution olive ooze.
+- Updated the designer’s artwork, Toxic Spit preview and combat help. Restart the Windows client and server together for protocol 33.
+
+## Build 104
+
+- Added the Maggot to the wilds outside West Wood. Its hooked mouth opens for a bite or fills with toxic spit. A short warning marks the committed shot before launch. The glob stops on collision and slows its victim.
+- The designer includes Maggot and Maggot Bite as retail content. Toxic Spit is selectable on other mobile enemies and shows the resulting damage in the preview.
+- Protocol 32 requires both client and server to update. Existing explicit creature lists still take precedence over the defaults.
+
+## Build 103
+
+- Ordinary melee swipes extend to 80% of attack range. The trail tapers from the hand to a fine outer edge. Damage, timing, hit detection and the separate scratch, rake and bite effects are unchanged.
+- Weapon and NPC previews in the designer show the visible swipe distance alongside the full attack range.
+
+## Build 102
+
+- Added live DPS to the designer for weapons and NPCs. Orb previews calculate bolt and charged cast DPS separately. Combat balance and protocol 31 are unchanged.
+
+## Build 101
+
+- Removed six temporary Tier 0 items (80–85). New characters receive a normal bag and only their assigned starter gear. The Wicked keep weapon #1000.
+- Added Delete for custom items, with confirmation, reference checks, undo in Drafts and permanent ID retirement on Apply. Protocol 31 and generator 15 are unchanged.
+
+## Build 100
+
+- Added Tier 0 starter gear for all five factions. The Wicked receive the existing Worn Dirk (#1000). Normal Tier 1 gear and empty-revival kits remain available.
+- Melee dashes and charged orb casts unlock at Tier 1. The Tier 1 Lumber Axe never dashes. Starter orbs fire basic bolts.
+- Added faction assignments, slot checks, previews and loot exclusions to the designer. Dropped starter items are reserved for the owner. Protocol 31, generator 15.
+
+## Build 99
+
+- When NPC level varies, each ranged spawn stat has a 75% chance to use its level’s portion of the range and a 25% chance to use the entire range. Fixed levels, fixed values and loot rules keep their existing behaviour.
+- The designer shows preferred HP and XP by level. Tested save and apply in a disposable library, checked 300,000 simulated rolls, and built Windows, server and bot. Protocol 30 and generator 15 are unchanged.
+
+## Build 98
+
+- NPCs accept a single value or an A–B range for XP, level, max HP, speed, sight, leash, charged-cast chance, collision radius and sprite scale. The server rolls independently at spawn. Explicit level and HP ranges take precedence over wild distance scaling for those fields.
+- Protocol 30 sends rolled NPC sizes. Use matching client and server builds. Generator 15 and existing fixed designs carry over.
+- Built Windows, server and bot. Verified draft editing and applying in a separate copy, invalid input rejection, 50,000 rolls, equal XP for two taggers, spawn packet round trips and fixed-value behaviour.
+
+## Build 97
+
+- Removed the eight previous loot tables, including automatic cartridge rolls, boss rewards and cache contents. The workshop starts empty. The Cube Fall finale, conquest grants and dropped player inventories keep their separate rules.
+- Create shared loot tables and add individual drops to an NPC under Rewards. Every row rolls separately with its own percentage and quantity range. One optional table can supply caches.
+- Built Windows and server, applied disposable designer records and tested 100,000 rolls, corpse contents and invalid references. Protocol 29 and generator 15 remain unchanged.
+
+## Build 96
+
+- The NPCs tab adds three West Wood civilians, both Peons, four service NPCs and the escaped Cube to the existing library. The five residents and Cube are retail by default.
+- Copies retain their West Wood variant or service role. Street routines still require a resident spawn point. The Cube exposes its finale health and retail label.
+- Built the Windows client and server. Tested edits, duplication and spawning against an isolated workshop. Protocol 29 and generator 15 are unchanged.
+
+## Build 95
+
+- The designer opens with **Only show retail content** checked. Untick it to browse older prototypes. Change **Retail content** on Overview and save to curate either library.
+- The filter keeps existing assignments intact. Draft review and Apply include all saved drafts. Retail labels stay in the workshop and have no effect on gameplay.
+
+## Build 94
+
+- Open Designer.bat opens a local browser editor. Copy a game template or edit a definition, preview changes and save drafts. Apply to game writes shared client and server definitions. Build Designs.bat checks the catalogue and builds both sides.
+- Enemy designs can select a weapon, special attack, attitude, sprite template, habitat and extra item drop. Custom pests still need explicit enablement in Gameplay.Creatures. Weapon animation and random loot eligibility can be set separately.
+- No test content was published. Protocol 29 and generator 15 are unchanged. Rebuild and restart both client and server after applying designs.
+
+**Checked**
+- Ran the combat checks, built the Windows game, server and bot, and tested the browser editor with a disposable library. Loaded a custom gun, enemy, armour item and an original definition override under Unity Mono. Verified /spawn and /testitem in an isolated client and server.
+
+## Build 93
+
+- Death leaves one of 12 pixel-art splatters with separated streaks, beads and patches of open ground. Each client cycles through every pattern before reusing one. Rotation and proportions vary per kill.
+- Falling debris leaves four smaller types of mark. The colour, immediate appearance, fade times and loot rules are unchanged.
+- Restart the Windows client. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built the Windows client in Unity 5.4.1f1, compiled the server and bot, and ran the combat regression checks. Verified all 16 ground marks are distinct and the airborne particles match Build 92. Recorded a full cycle of 12 deaths on an isolated test server.
+
+## Build 92
+
+- Charged orbs have four 64 x 64 frames with moving arcs and embers. Both sizes trail curved, tapering strands of energy. Damage, collision and travel speed are unchanged.
+- The desaturated blood is a separate preview. The game retains the Build 91 palette.
+- Restart the Windows client. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows in Unity 5.4.1f1, compiled the server and bot, and ran the combat regression checks. Recorded charged and quick casts on a private server. Verified that regenerating the art preserves particles.png byte for byte.
+
+## Build 91
+
+- Hollow Husks rake from above the raised paw down to the ground in front of them. Reach, width, contact timing and damage are unchanged.
+- World particles use pixel art at sizes matched to their footprint, with point filtering. Attack indicators retain their finer detail.
+- Blood pools and splashes appear fully formed. Their darkening and fade times are unchanged.
+- Restart the Windows client. Build 89 and 90 servers are compatible. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows in Unity 5.4.1f1, compiled the server and bot, and ran the combat regression checks.
+
+## Build 90
+
+- The three rake cuts now run forward along the attacker's strike, with the same reach, width and contact time.
+- Hits spray away from the attacker. Death throws short-lived pieces of tissue and leaves a darkening pool for up to 36 seconds on land or two seconds in water. Loot keeps its distinct corpse model. Wisps dissipate and the lost cube sheds shards.
+- New textures cover gunfire, ricochets, magic, abilities, dashes, smoke, debris, fire and wading ripples. The local player can watch the burst for 0.85 seconds or press Escape to continue immediately.
+- Restart the Windows client. Build 89 servers are compatible. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows in Unity 5.4.1f1 and compiled the editor, client, server and bot. Ran the combat regression checks and recorded staged encounters on an isolated local server.
+
+## Build 89
+
+- Werewolves and ghouls scratch through a 96-degree fan. Hollow Husks rake downward into a narrow strip in front of them. Stray dogs, rats and bats bite in a small circle at the muzzle as the jaws close. Regional creatures inherit their weapon's style.
+- Creature attacks keep their existing damage, cooldowns and reach. The stray stays neutral and keeps its separate pounce. Player swipes, pistol whips and the Cinder atlas are unchanged.
+- Restart both the Windows client and server. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows in Unity 5.4.1f1 and compiled the server, bot, editor and client. Tested heading changes, area edges, timing, sidesteps and one hit per target. Recorded each attack from both sides in an isolated local session.
+
+## Build 88
+
+- Raised the supporting arm and shortened the magazine pull in west-facing pistol, Uzi and rifle reloads. Updated both standing and walking.
+- The lunge lane now ends in a point, with a matching moving highlight. Melee trails sit closer to the weapon. Hit distance, timing and damage are unchanged.
+- Restart the Windows client. A Build 87 server remains compatible. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows with Unity 5.4.1f1. Compared all 360 reload frames with Build 87. Only the 90 west-facing frames changed.
+
+## Build 87
+
+- Walking caps firearm focus at 78%. The cap applies on the first moving step. Hold aim and stop to steady the weapon the rest of the way. Standing aim times and Precision bonuses are unchanged.
+- Enemy attack areas now have translucent centres, scorched edges and moving highlights that reach the boundary at impact. The pulse keeps its safe centre. Added textured blade trails, bullet tracers and impact rings.
+- Restart the Windows client and server together for matching shot spread. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows with Unity 5.4.1f1 and compiled the editor, client, shared code, server and bot. Tested three ammo classes at two Precision values, including shots on the first walking step and recovery after stopping. Recorded five staged enemy attacks from four camera angles.
+
+## Build 86
+
+- Fixed an issue where a crouching enemy could briefly squash the Wicked and other characters drawn after it. Each character now starts at its own height. The attacker's wind-up still shows.
+- Restart the Windows client. Protocol 29 and generator 15 are unchanged.
+
+**Checked**
+- Built Windows in Unity 5.4.1f1 and compiled the server, bot, editor and client. Ran an isolated test with the player drawn after the attacker and measured normal player height throughout the crouch. Confirmed that pistol, Uzi and rifle reloads each use all four walking phases.
+
+## Build 85
+
+- Swipes follow the attacker through the full swing. A hit pushes a mobile character back a little and briefly slows walking. A heavy shove can also stun.
+- Strays crouch before pouncing. Step out of the lane to dodge. Armed neighbours can throw a single charge or a spread. Move away from the landing marks. A slowing pulse leaves room to dodge inside its inner ring. The marks stay put once an enemy commits.
+- Reload with R, a left-stick click or matching ammunition on the equipped gun. You can walk at 40% speed, plus one percentage point per Precision up to full speed. Haste cuts 1% off reload time per point. Changing weapons or being stunned cancels a reload without taking any rounds.
+- All eight player firearms have individual magazine sizes and reload times. Existing guns return excess ammunition to your bags on login. Check at your feet if your bags were full. Enemy gun users pause to reload too.
+- Aiming takes longer. The Wicked have separate pistol, Uzi and rifle reload poses in all four directions while standing or walking. Changes to blade trails, aim lines, projectiles, impacts and ability effects use dark edges and muted highlights for contrast.
+- A quarter of parking spaces on average now show a wrecked Ram or Monte Carlo. Locations and collision stay the same.
+- Restart the Windows client and server together for protocol 29. Generator 15 and existing worlds carry over. The older WebGL export is unchanged.
+
+**Checked**
+- Compiled the shared, client, editor, server and bot code. Built Windows in Unity 5.4.1f1 and checked combat in West Wood using an isolated local server.
+- Tested both sides of hit reactions, collisions, dodges, wind-up interruptions, the safe centre, all firearm definitions, reload movement, timing and ammo conservation, older magazines and network packets. Found both wreck types on seed 18.
+
+## Build 84
+
+- Lethality adds 1 damage per point to weapon hits. Haste shortens left-click melee and orb bolt cooldowns and orb cast time by 1% per point. Reloading stays instant until timed reloads are designed.
+- After five seconds without attacking, dealing damage or taking damage, you recover 1 HP per second plus 0.1 per point of Revitalization. Maximum HP no longer affects recovery.
+- Lifeblood gives 1 maximum HP per point. Quickness gives 1% movement speed per point and Hardiness reduces damage by 1% per point. Their existing 75% and 80% caps remain.
+- Deadeye is now Precision. Existing firearm training and gear carry over. Hover over any of the nine stats to see your base and gear points. Weapon tooltips include your damage and timing bonuses.
+- Restart the server and Windows client together for protocol 28. Saved worlds still use generator 15. The previous WebGL export remains on Build 82.
+
+**Checked**
+- Built Windows in Unity 5.4.1f1 and compiled the shared, client, editor, server and bot code. Checked the HUD and a Precision chain in West Wood on an isolated server.
+- Tested level and proficiency bonuses, the stats packet, speed and mitigation caps, recovery timing, melee swings, firearm damage, orb bolts and cast timing.
+
+## Build 83
+
+- Ability gear replaces hats. Press either Shift key or controller Y. The cooldown follows the last cast when swapping gear. The admin Cube Fall shortcut moves to Ctrl + F2.
+- New characters start with a T1 ability. The Wicked, Mirefolk and Dunewalkers get Healing Burst, the Ashborn get Blast and the Frostbound get Haste. T4 adds a cleanse, stun or heal respectively. These items are placeholders.
+- Chains give larger stat bonuses. From T3 they also reduce incoming damage at low health, increase weapon damage against wounded targets or restore health on weapon kills.
+- Abilities and chains advance once per two regular loot tiers. Existing hats convert to ability items, including hats in bags. Chains above T5 keep their variant at T5.
+- Protocol 27 requires the updated server and client. Generator 15 and saved worlds are unchanged. The previous WebGL export remains on Build 82.
+
+**Checked**
+- Compiled shared, client, editor and server code and built Windows in Unity 5.4.1f1. Equipped both new slot types in West Wood on a local test server. An old hat ID was unavailable.
+- Tested all five starters, 130 old gear IDs, 80,000 loot rolls, healing range, advanced casts, passive triggers, cooldown swaps and the player state packet.
+
+## Build 82
+
+- Fixed a browser crash when walking around West Wood. The HotW WebGL build now reserves 768 MiB at launch. The previous local test hit its 512 MiB limit during exploration.
+- The browser releases distant terrain and shadow meshes and rebuilds them from saved tiles on return. The viewing distance, graphics and other platforms are unchanged.
+- Protocol 26 and world generator 15 are unchanged. Existing accounts and worlds carry over.
+
+**Checked**
+- Compiled the client, shared code, editor and server, and built WebGL with Unity 5.4.1f1.
+- Reproduced the 512 MiB failure in Chrome. The updated player finished the same walk, entered a house and returned to the neighbourhood on a local test server. Ten more jumps between distant locations brought the heap to 516 MiB.
+- A renderer test with simulated meshes crossed 2,560 chunk boundaries, checked terrain edits and revisits, and kept at most 49 chunks in view.
+
+## Build 81
+
+- Removed the outdoor loot hint from Cube Fall’s final Game Over screen. Practice runs still show their label. Rewards and the ordinary Game Over screen are unchanged.
+- Restart the updated client. Protocol 26 and world generator 15 are unchanged.
+
+## Build 80
+
+- The final Cube Fall facility hunter catches the cube at a distance under 11 units, down from 13. Close dodges have a little more room. Lunge speed, timing, chase frequency and the first four floors are unchanged.
+- Restart the updated client and server. Protocol 26 keeps capture checks in sync. World generator 15 is unchanged.
+
+## Build 79
+
+- All three Cube Fall hunter forms draw back before they lunge and lean into the direction they committed to. The fifth-floor hunter folds its arms in, closes its teeth into a bright seam and snaps its mouth open on the strike.
+- The chase still uses 11 moving ticks and three rest ticks at 30 Hz. The same straight run and dodge produced identical movement, capture and escape timing in builds 78 and 79.
+- Restart the updated client. Protocol 25 and generator 15 are unchanged.
+
+## Build 78
+
+- Cube Fall's facility has 8, 20, 37, 64 and 100 rooms with clues on floors one through five. The new clues use details in the room, including paired fixtures, door glass, floor wear, lights, damaged fittings and moving water.
+- Original clue placements, maze layouts, collision and pursuit are unchanged. Restart the updated client. Protocol 25 and generator 15 are unchanged.
+
+## Build 77
+
+- Darkened the fifth-floor bloodstain and dimmed its wet highlights so it blends into the tiles. Its shape, location and frequency are unchanged.
+- Restart the updated client. Protocol 25 and generator 15 are unchanged.
+
+## Build 76
+
+- Replaced the bloody footprints on Cube Fall’s fifth facility floor with a dark bloodstain beside the same doorways. The clue still appears in 20 of 169 rooms.
+- Restart the updated client. Protocol 25, maze layouts and world generator 15 are unchanged.
+
+## Build 75
+
+- Increased the number of clocks on Cube Fall's second facility floor from four to five. Both reverse leaks remain.
+- The figure behind the blinds appears in three separate rooms. Its window indicates the left or right doorway that takes you closer to the exit. It still disappears as you approach or when the hunter is active.
+- Restart the updated client. Protocol 25, maze layouts and world generator 15 are unchanged.
+
+## Build 74
+
+- Tripled the landing countdown on the single 3D platform with the facility door. The countdown bar uses the same extended time. Other platforms keep their original timing.
+- On floor two, the minute hand points straight toward the exit room across the map. The shorter hour hand still indicates a useful door in the current room.
+- Client update only. Protocol 25 and generator 15 are unchanged.
+
+## Build 73
+
+- Cube Fall's facility starts at 5 × 5 rooms and grows by two rooms per side on each descent to 13 × 13. F3 fits each floor to the same map panel.
+- Each floor has more environmental clues, with priority given to branching rooms. A clue stays consistent on return visits and leads one step closer to the hole.
+- Protocol 25 keeps the client and server on the same maze layouts. Restart both after updating. World generator 15 is unchanged.
+
+## Build 72
+
+- The West Wood cube can travel beyond the village. Removed the 16-tile limit around its starting point and reduced its health from 300 to 250 HP.
+- Protocol 24 and generator 15 are unchanged. Restart the server for both changes.
+
+## Build 71
+
+- The outdoor Cube Fall ending stays on the CRT with the same 320 × 224 pixel grid, scanlines and score display as the cartridge.
+- Raised the outdoor cube from 18 to 300 HP. Admin practice now drops the provisional Negative One trophy on death. Full runs retain the 12 extra heavy rounds. Exiting early still gives no loot.
+- Protocol 24 and generator 15 are unchanged. Restart the server for the health and loot changes.
+
+## Build 70
+
+- Admins can press F3 + 8 from the Cube Fall title screen or during a run to start just below the final hole on floor 5. Move up to preview the West Wood ending. F3 + 7 still goes to the current floor's exit. Both shortcuts use practice mode and grant no loot.
+- Protocol 24 and generator 15 are unchanged. Builds 66–69 remain compatible.
+
+## Build 69
+
+- Cube Fall reflections and wake ripples fade across the waterline and stay clear of the exit opening.
+- Admins can use F3 + 7 on any facility floor to move just south of the exit hole. This ends an active chase and puts the rest of the run into practice. Walk up to drop through.
+- Protocol 24 and generator 15 are unchanged. Builds 66–68 remain compatible.
+
+## Build 68
+
+- All three Cube Fall pursuers emerge from the far end of the left and right passages. Their leading limbs reach through first and their trailing limbs follow. Contact timing stays the same.
+- Tap F3 in the facility to toggle a live map of every room and passage on the current floor. The white square marks the cube and the red outline marks the exit. The map switches corners to stay clear of the cube.
+- Protocol 24 and generator 15 are unchanged. Build 66 and 67 servers remain compatible.
+
+## Build 67
+
+- The cube slips out of sight inside the passage during the first crossing into the facility and every room change after it.
+- Pursuers reach through the doorway, duck under the frame and unfold as they clear it. The entrance uses their existing pause, preserving the chase and contact timing. A pursuer already in a room stays visible as the camera pans.
+- Protocol 24 and generator 15 are unchanged. Build 66 servers remain compatible.
+
+## Build 66
+
+- Fixed the cube clipping through angled fire doors in Cube Fall. The first crossing into the facility now pans from the actual platform through the matching doorway.
+- The pursuer changes shape, gait and close-up on floors three and five. Some junctions have a small environmental clue near a door that shortens the route to the hole.
+- Protocol 24 carries the entrance direction so server and client agree on the starting position. Update both together.
+
+## Build 65
+
+- Cube Fall now plays only sound effects on the title screen and throughout the normal 2D area. Music begins at Inverted. Returning to the title or retrying from the beginning stops the previous area's music.
+
+## Build 64
+
+- Recessed the Cube Fall shutter into the violet shaft wall. Its light comes up when the cube approaches. Removed room numbers from the facility.
+- The cube and pursuer now pass behind solid objects. Movement and rendering share the footprints of square supports, seats, round tanks, tiled columns and slabs. Light spilling across the floor helps locate the hidden cube.
+- Separated the shuttered concourse, waiting halls, pump gallery, old flood line and final basin with different furnishings, lighting and reflections.
+- Reworked the secret route's sounds using edits of the existing game recordings. Kept the original entrance music, score awards and Game Over screen.
+- Update the client and server together for protocol 23. World generator 15 is unchanged.
+
+## Build 63
+
+- The Cube Fall service door is a sliding steel shutter attached to a single platform. It travels with the platform. Land there and steer into it before dropping past it. F3 + 4 puts it on the first practice platform.
+- The facility now has 13 × 13 rooms per floor with looping routes, at least two ways out of each room and at least three in the starting room. Each open fire door has a walkable threshold, a frame and a solid angled leaf.
+- The descent now starts in a shuttered concourse under failing yellow-green lights. Empty tiled halls and flooded, rusting passages lead to the red cisterns.
+- The first floor plays the original ambience0. Each deeper floor uses a different edit of that recording with existing ambience. The title and opening zones use a slower edit of the 3D theme.
+- Protocol 22 keeps maze generation and doorway collisions in sync. Update the client and server together. World generator 15 is unchanged.
+
+## Build 62
+
+- Removed the 18-second forced death in West Wood. An escaped cube can survive for as long as it avoids lethal damage and the console session stays open.
+- Admins can press F3 + 6 inside Cube Fall for a developer run through normal, Inverted, Hell and 3D in four zones. Every zone from 5 onward has a hatch. Space retries the developer run after Game Over. Return to the title to exit test mode.
+- Kept the practice label, prompts and recovery bar clear of the hatch. Developer runs grant no permanent progress or loot. Normal zone thresholds and hatch odds are unchanged.
+- Restart with the updated server and client. Protocol 21 and world generator 15 are unchanged.
+
+## Build 61
+
+- Cube Fall can open a service hatch from zone 121 onward. The same door stays accessible on all eight decks. There is no menu entry.
+- Added five procedurally generated floors with fixed room views, sliding camera transitions, failing lights, original ambient loops and a pursuer. The only score cue comes when the cube finds the way down.
+- The last drop releases a visible, steerable cube into West Wood. Nearby mobs hunt it regardless of allegiance. Its owner stays by the CRT and can collect the reserved drop after Game Over. The special item is provisionally called Negative One.
+- Admin F3 + 4 previews the entrance. F3 + 5 advances a practice floor or previews West Wood. Practice gives no rewards.
+- Updated the network protocol to 21. Restart the server and update the client together. The world generator remains at 15.
+
+## Build 60
+
+- Fixed green flecks around the Arrow's windows and door handles when repainting the first Jumpy Coupe car.
+
+## Build 59
+
+- Cube Fall keeps zones 101 and 102 as practice for steering in 3D. From zone 103, gaps get narrower and farther apart, the cube accelerates faster, and recovery time falls from 0.66 seconds to 0.36 by zone 115.
+
+## Build 58
+
+- Cube Fall ramps up faster after the first two 3D platforms. Maximum fall speed reaches 210 at zone 114. Time to roll clear drops from 1.75 seconds to 0.95 seconds by zone 117.
+
+## Build 57
+
+- Retrying after a 3D death starts a new 2D run at zone 1, including after admin practice. Title starts and ordinary 2D retries still include zone 0.
+
+## Build 56
+
+- Admins can hold F3 and tap 3 in Cube Fall to practice Dimension 3. Repeat for an immediate restart. Practice leaves records, coins and trophies unchanged.
+- Restored best score updates in normal runs.
+
+## Build 55
+
+- Cube Fall changes to 3D after zone 100. Steer with WASD or the arrow keys and line up with square openings on both axes. If you land, roll into the gap before the timer runs out.
+- Replaced OFF AIR and its title shortcut with a hidden Records trophy for zone 101. Existing saves that reached zone 101 qualify. Retry starts at the beginning.
+
+## Build 54
+
+- Cube Fall eases the palette into Inverted and Hell during the zone change.
+- A secret area opens after zone 100. Reaching it adds a replay option to the title screen with a separate best score. The unlock stays on this computer.
+
+## Build 53
+
+- Reduced Cube Fall level coins from 14 to 13 pixels across.
+
+## Build 52
+
+- Cube Fall pickups are 14 pixels across when facing the camera, down from 16. The menu and HUD coins stay at 16 pixels. The pickup trigger and coin value are unchanged.
+- Restart the client. Protocol 20 and generator 15 are unchanged.
+
+## Build 51
+
+- [Cube Fall’s spinning 3D coin](HotW_ArtDirection/HotW/Previews/West%20Wood/Arcade/CubeCoin.gif) now appears in platform gaps, the menus and the score panel. The 52 cubes scatter on pickup. Inverted reverses the pickup colours. Hell uses the standard coin.
+- Restart the client. Protocol 20 and generator 15 are unchanged.
+
+**Checked**
+
+- Verified the normal, menu and Inverted prefabs against the exported geometry. Tested the face, edge, bob, 52-piece breakup and single award per pickup. Captured normal and Inverted play on the Windows CRT.
+
+## Build 50
+
+- [Hell on the CRT](HotW_ArtDirection/HotW/Previews/West%20Wood/Arcade/HellArt.gif) now uses the seven original hanging sprites, including the double-width one. The floors pulse between the original reds and particles drift upwards.
+- Sprites stay attached to each platform and clear the opening. Art selection and mirroring use separate randomness from gaps and coins.
+- Restart the client. Protocol 20 and generator 15 are unchanged.
+
+**Checked**
+
+- Verified all seven graphics in both orientations, including clearance at the gaps and retention while the platform leaves the picture. Rechecked 93 bottom crossings and 496 angled drops. Captured zones 60 and 61 on a local test server.
+
+## Build 49
+
+- Cube Fall now waits for the top of a platform to enter the picture before creating it. When the cube’s lowest corner touches the bottom edge, new platforms stop spawning. A platform hidden below the screen can no longer catch the cube on its way out.
+- Protocol 20 and generator 15 are unchanged. Restart the client to pick up the change.
+
+**Checked**
+
+- Tested 93 bottom crossings at different angles and scroll speeds, including the step when the corner crosses the boundary. Checked that spawning resumes at the edge and the next zone starts normally.
+- [Watch the Hell run](HotW_ArtDirection/HotW/Previews/West%20Wood/Arcade/Hell.gif) recorded on the CRT using automated steering and an isolated save.
+
+## Build 48
+
+- The rotating cube now rests on its faces and corners. Let go as its centre passes the edge and gravity tips it into the opening.
+- The collection is called Cubes. Press Enter or Space on the equipped cube or in Records to return to the title. Confirming another cube still equips it.
+- Each new purchase has the original 1-in-50 chance of a cycling rainbow finish. Existing cubes keep their colours.
+- Fixed the swapped Inverted and Hell icons in Records and on the score panel. Rainbow, Inverted and Hell now begin at zones 10, 20 and 60. Previous awards carry over.
+- Protocol 20 and generator 15 are unchanged. Restart the Windows client. A Build 47 server works with this build.
+
+**Checked**
+
+- Tested both ledges, 496 angled drops, release after steering, rolling, wrapping, pause, retry and progression through Hell.
+- Checked both return actions, the trophy thresholds, Build 47 awards and rainbow purchases across a save and reload. [Watch the seeded rainbow purchase and ledge test](HotW_ArtDirection/HotW/Previews/West%20Wood/Arcade/RainbowCube.gif).
+
+## Build 47
+
+- Cube Fall is cartridge 02. Insert it or swap at the West Wood console. With F3 open, Shift + F2 gives an admin the cartridge and Home brings them to the CRT. Jumpy Coupe stays on F2. Each game has a separate rare drop roll.
+- Roll with A / D or the arrow keys. Drop below the screen to advance, wrap through either side and collect coins. Each new zone raises the points per floor. Space retries after a loss.
+- The cartridge uses the original cube art, animated terrain, trophies and audio. The CRT version keeps the portrait field between two score panels. It has local records, 26 unlockable skins and the Rainbow, Inverted and Hell stages. Coins appear more often than in the standalone game. Long zigzags occasionally give way to aligned gaps.
+- Restart both client and server for protocol 20. Generator 15 and existing saves carry over.
+
+**Checked**
+
+- Tested both loot rolls, stale selections, full inventory swaps, range checks and ejection across six world seeds. Reconnected to the test server and played the saved cartridge.
+- Checked the title, play, pauses, skin purchase and records in the Windows client with temporary inputs and isolated saves. Simulated rolling, wrapping, loss, retry, all skin purchases, persistence and progression through Hell. [Watch the CRT capture](HotW_ArtDirection/HotW/Previews/West%20Wood/Arcade/CubeFall.gif).
+
+## Build 46
+
+- Press Play and the cartridge starts while the camera is moving. You can already choose Drive, Garage or Locations during the pan.
+- A mine hit blows up the car and the struck mine, throwing the wheels free amid sparks and smoke. It uses the original explosion sound. Ordinary collisions keep the tumbling crash. Jumping over a mine still scores points.
+- Protocol 19 and generator 15 are unchanged. Restart the client for this update.
+
+**Checked**
+
+- A private Windows test accepted Drive before the camera reached the CRT. A test run with mines in the first wave showed both blasts, the remaining mine, the results screen and a retry.
+- Rule checks covered clearing a mine, ordinary crashes, sound selection, single payouts and a clean retry. The audio mix still needs a listening check.
+
+## Build 45
+
+- Press **C** in the garage to change the paint on any of the 21 cars. Each car remembers its own colour. Cycle back to the factory finish whenever you like. The original Coupe keeps its existing colour.
+- Preview paint before buying a car. Paint changes cost no coins and use the existing colour unlocks. Windows, wheels, stripes and trim retain their original textures.
+- Protocol 19 and generator 15 are unchanged. Restart the client to see the new options.
+
+**Checked**
+
+- The Windows client showed all 21 cars repainted in the garage and a purchased car on the road. Tests used a separate server and in-memory cartridge saves.
+- Automated checks covered colour unlocks, cycling back to factory paint, purchase, independent saves, reloading and keeping an existing Coupe colour.
+
+## Build 44
+
+- Suburbia now plays the original `JumpyCoupe.mp3` on the title screen and during runs. The asset exporter keeps that choice on future rebuilds.
+- Protocol 19 and generator 15 are unchanged. Restart the client to hear the new track.
+
+**Checked**
+
+- The Windows client and server built successfully. The installed track matches the original file byte for byte. A fresh export matched all seven client tracks.
+- Cartridge tests verified Suburbia music selection and all four Coupe paint colours. Audio playback still needs a listening check.
+
+## Build 43
+
+- Wicked, his hat and his shadow fade as the camera moves towards the CRT and return as it pulls away. Larger yellow key labels make the controls easier to read.
+- The car now steers gently and bobs on its suspension during the title and on the road. The camera and collision checks follow the lane. The menus use Jumpy Coupe’s original navigation sound.
+- Cars, buses and trucks drive towards you at different speeds. The police car and ambulance face the oncoming direction. A flashing chevron marks the threatened lane and direction of travel.
+- At 800 points in a run, the black van can catch you from behind. Admins can preview it by holding F3 and pressing V during a race. Leave the van a clear lane.
+- All five locations now keep scenery beyond both ends of the camera view during play and on the title screen.
+- Protocol 19 and generator 15 are unchanged.
+
+**Checked**
+
+- The Windows client showed the character fading, all five locations, moving traffic and the black van passing on the desert road. The test client used an in-memory cartridge save.
+- Rule tests covered the van threshold, preview, collision, safe pass and traffic movement. The sound mix still needs a listening check.
+
+## Build 42
+
+- **Jumpy Coupe is now 3D.** The CRT displays a pixelated perspective view of the original cars and roadside models. The camera swings from the title to the road and follows your jumps and lane changes. The soundtrack follows the selected location.
+- **Garage.** Browse the 21 original garage cars with A and D. Space shows the price confirmation and Space again buys the car. Backspace cancels. Your existing coins, best score and Coupe paint carry over. Spending coins does not take away unlocked paints.
+- **Locations.** Suburbia is open from the start. The original PC best scores unlock Desert at 1,000, Arctic at 2,000, Coast at 3,000 and Retrowave at 5,000. Select the location on its island screen. Runs stay there until you pick another.
+- **F1** hides and restores the game HUD, including the panel below the world, the CRT control strip and the racing counters. H opens help. Menus and prompts you need to make a choice remain visible.
+- Protocol 19 and generator 15 are unchanged. Build 41 servers still work.
+
+**Checked**
+
+- The server and Windows client built successfully. On a private server the Windows client displayed the garage cars and the five island previews, purchased and drove the Cuboid, jumped barriers, collected coins, crashed and returned to the room with the HUD hidden.
+- An isolated test ran the cartridge rules through cancellation, purchase, insufficient funds, saving and reloading, one payout per run and all four score thresholds. The final build excludes test inputs. The soundtrack still needs a listening check.
+
+## Build 41
+
+- One West Wood house now has a games console. Look for **House / Video console** at the door. Insert a cartridge and press Play to move the camera in front of the CRT. Esc takes you back to the console.
+- **Jumpy Coupe** brings the green car, two lanes, fast falls and the original sounds to a pixel-art road at sunset. Collect coins, unlock paint colours and beat your best score. Arcade progress stays on this computer.
+- Cartridges can turn up in enemy loot (0.5% on eligible rolls) and caches (2.5%). The machine remembers each character's cartridge until they swap or eject it. With F3 open, admins can press F2 for a cartridge and Home to visit the console.
+- **Protocol 19** adds the cartridge slot and play state. Restart the server and client together. World generator 15 is unchanged.
+
+**Checked in a private game**
+
+- The server, bot and Windows client built successfully. The Windows client played a run, returned to the room, found the stored cartridge after a server restart and ejected it back into the bag.
+- Server tests covered six map seeds, out-of-range use, inventory changes, full bags, swaps and loot rolls. The preview is silent. Audio playback still needs a listening check.
+
+## Build 40
+
+- Restored the Build 38 Lumber Axe character frames, including walking. The horizontal swipe stays.
+- All five neighbours have more pronounced hood tips. The Peons wear much darker green. Civilians use a mirrored profile by default. Open F3 and press F12 to compare all four views until the client closes.
+- Red-eyed residents visit their own homes and defend West Wood with a pistol, an AK-47 and an Uzi. The smaller Peons make short stops indoors between errands. The parcel is visual. The carrier runs from danger and the other Peon fights unarmed until half health.
+- SMGs use a 45° Uzi pose and rifles have the AK-47's curved magazine and wood furniture. Existing player item names, stats and attack timings stay the same.
+- A larger 3D cloth sack replaces the satchel for dropped items and caches.
+- Protocol 18 adds resident weapons. Restart both client and server. Generator 15 keeps existing worlds and saves.
+
+**Checks**
+
+- Built the server, bot and Windows client. Compared all 120 stationary and moving axe frames and their hat positions with the Build 38 client.
+- Simulated house visits, returns, hostility and flight on seed 12345. Checked the new sack, hood profiles, Uzi and resident firing directions on a private server. Watched a red-eyed neighbour enter a house, cross the room, pause and leave.
+
+## Build 39
+
+- Three black-cloaked neighbours watch West Wood. They take short walks near home and fight pests and hated factions. Two smaller Peons in deep green run errands between porches. The parcel carrier bolts at the first sign of trouble. The other fights back until half health. Their routines are independent of the guards and vendors. `Gameplay.WestWoodResidents` defaults to `true`.
+- The Wicked breathes through six standing poses and keeps the approved walk and occasional glance. A firmer lift leads into a repeating raised-arm sway. Red light follows the hands for the full cast. The spell timings stay the same.
+- The Lumber Axe stays level and its swipe now sweeps sideways for everyone. The north-facing blade stance keeps the left sleeve closer to the body, including on the move.
+- The wheel zooms in to 2.5 tiles from the centre, up to 80% larger on screen. Starting zoom stays at 8.5. The stray keeps its original dark coat with the outline removed.
+- Protocol 17 adds the five resident types. Relaunch both client and server. Generator 15 keeps existing maps and saves.
+
+**Checks**
+
+- Built the Windows client, server and bot. Reviewed day and night screenshots on seed 12345, the closest zoom, local and remote axe strikes and a remote cast.
+- Simulated resident routes and reactions to a pest, neutral stray, neutral faction and hated faction. Compared walk, idle glance and release pixels against v13.
+
+## Build 38
+
+- Restored the stray's dark coat and added a translucent warm grey edge that fades over two texels. Kept the breathing, trot and bite from Build 37.
+- Wicked v13 preserves the unarmed walk. Moving attacks use the same six-step timing with a quieter hem and free sleeve. Every action keeps its own head height while walking.
+- After 7–12 seconds of rest the Wicked briefly lifts a cuff and looks around. Later glances are spaced 12–20 seconds apart. Walking or acting takes priority.
+- The Lumber Axe cuts sideways with two hands. Its previous overhead chop stays available in the art source for a future weapon. Damage, timing, tree harvesting and reach are unchanged.
+- Dropped loot and hut caches use a smaller 3D work satchel. The 60-triangle model uses one 64 × 64 texture. Enemy remains and interaction ranges are unchanged. Protocol 16 and generator 15 stay the same.
+
+**Checked**
+
+- Built the Windows client, server and bot. Tested the dog and satchel on a private server in daylight and at night. Checked the hut cache, idle glance and axe in combat.
+- Compared all 24 unarmed walk cells and the archived overhead chop with Build 37 pixel for pixel. Checked vertical head anchors across every moving action and audited the new mesh.
+
+## Build 37
+
+- The Wicked v12 keeps the action clock separate from four pre-rendered stride phases. Moving attacks carry weight through the shoulders and cloak. The pistol is closer to the eye line with a bent elbow and the same 45-degree cant. Moving still interrupts charging.
+- Players sink by a quarter of their height when wading. The shore, movement speed, NPCs and ripples are unchanged.
+- The stray has a lighter dusty coat and six poses apiece for breathing, trotting and biting. It gathers low, lunges, snaps its jaw shut and lands. The neutral behaviour, damage and reach remain the same.
+- Crows hold their poses at 10 fps and keep their size as they fly out of view. House CRTs have moving snow and a rolling scan line. A short return panel removes the overlapping faces at inside corners. The art workspace records the approved interior direction.
+- With F3 open, admins can spawn remains with F4 and receive a blade, Lumber Axe, revolver, SMG, rifle, orb or bag with F5 through F11. Browse all player items using Page Up and Page Down and give one with Insert. Test firearms come loaded. Test remains contain one light round. The server must support /corpse and /testitem. Protocol 16 and generator 15 stay unchanged.
+
+**Checked**
+
+- Built the Windows client, server and bot. Checked screenshots on isolated local servers for the two inside corners, changing CRT static, the F3 overlay, an actual corpse drop from the test command, player wading, crow departure, dog combat and moving attacks. Tested item commands and checked the saved magazines. The keyboard bindings were checked in code.
+
+## Build 36
+
+- Crows have white eyes, a hooked bill, a hunched back and a ragged throat. They cock their heads and hold still between movements. The bird uses 96 triangles perched and 112 in flight.
+- Enemy remains are a 58-triangle carcass with a split rib cage, exposed flesh, bone and a dragged pool of blood. The crow and the remains still share one 128 × 128 texture. Bags and hut caches are unchanged.
+- Removed the house exit arrows and replaced them with plain wooden sills. The flooring ends at the walls. Short posts close the outer corners so the black background meets the walls directly. Exit triggers, camera, manual zoom, protocol 16 and generator 15 are unchanged.
+
+**Checked**
+
+- Built the Windows client, server and bot. Inspected the 606, 707, 808 and Hillbilly Hut in a private realm. Tested the 606 exit and confirmed that it returns the player outside.
+- Checked the perched crow and enemy drops in the game. Reviewed four angles of the exported models and checked that all 28 art files match the client copies.
+
+## Build 35
+
+- Enemy loot uses a grounded 40-triangle skull and rib cage with a painted stain and clasp. The model stays fixed when the camera turns. Bags and hut caches keep their own art.
+- The Wicked's north-facing right-click release widens the shoulders and throws a short red crest over the hood. The other three views, bolt and gameplay timings are unchanged.
+- Removed the exterior plant pots. Rebuilt interiors with darker boards, damaged wallpaper, scuffed seating, chipped lino and aged appliances. Warm light comes through the blinds and the CRT casts a cool flicker. The existing leak, dust, floor plans and manual camera remain.
+- Articulated crows use 80 triangles perched and 96 in flight. The feather pattern, wing tips, eyes and feet are painted. The birds and enemy remains share a 128 × 128 texture. Interior and AC models share a 256 × 256 texture.
+- Protocol 16 and generator 15 are unchanged. Build 34 and 35 can play together.
+
+**Checked**
+
+- Built the Unity Windows client, server and bot. Checked the four rooms, perched bird and enemy loot from two angles in a separate local realm. Observed a north-facing charged release on a second client. Compared the two motion sheets and confirmed that only the six north-facing release cells changed.
+- Audited the 24 exported meshes and inspected four angles at gameplay scale.
+
+## Build 34
+
+- The Wicked use six pre-rendered poses per direction for walking, blade swings, chopping, pistol whip, dashing, spell preparation and release, and three firearm grips. The Old Revolver uses the pistol grip. The Lumber Axe keeps its original item ID. Other melee weapons share the blade swing. Combat timings and damage are unchanged.
+- Armour colours are paused. The Wicked stay black, with hats anchored per pose. Enemy loot has a new skull, rib cage and glinting coins. Bags and caches retain their own graphics.
+- Each house floor follows its outside walls and door. The 808 and Hillbilly Hut each have 20 floor tiles, the 606 has 27 and the 707 has 20. Added worn wood, lino, papered walls and panelling, slatted windows, furniture, appliances and rugs. The camera and zoom controls are unchanged.
+- Two crows can visit the neighbourhood. They perch, peck and take flight when approached. Window units and small planters dress the house fronts. Dust catches the light inside and one 606 has a dripping roof.
+- Protocol 16 carries equipped weapons on spawn and equipment changes. Restart with the matching client and server. Generator 15 preserves generator 14 outdoor edits and building health with the same options. Old indoor logins return to the faction spawn.
+
+**Checked**
+
+- Built Windows, server and bot. Ran the game against a private test realm with the 808, 606, 707 and Hillbilly Hut, a perched crow, an armoured Wicked, axe combat, SMG combat and enemy loot drops indoors and outdoors.
+- Verified footprints, entrances, walkable floor connectivity and cache access for 737 houses across 31 generation runs. Compared outdoor tile arrays and exterior building locations against Build 33 on four seeds with both biome settings. Round-tripped spawn and appearance messages with five weapon states.
+
+## Build 33
+
+- **Wicked pistol.** The grip now tilts 45 degrees in the opposite direction during aim and recoil.
+- **Wicked spells.** The quick left-click bolt uses the right arm alone. The charged spell uses both arms. Red arcs gather at the active hands, then open into a pointed flash in the direction of the shot. The charged release also scatters arcs to either side.
+- The Wicked's spell trails start after 0.09 seconds and have a fixed emission limit so high frame rates no longer wash out the hand animation. Projectile movement, damage and attack timings are unchanged.
+- Protocol 15 and world generator 14 are unchanged. Build 32 and Build 33 can play together.
+
+**Checked**
+- Built the Windows client and .NET 8 server and tested both spells in local multiplayer.
+- Checked all 56 Wicked frames, the hat markers, armour masks and muzzle flashes. The standing, walking, melee and dash rows match Build 32 pixel for pixel.
+
+## Build 32
+
+- **Melee.** The player's left-click swipe now follows the blade from right to left. The visible trail and server hits on creatures and tiles follow the same arc. Pistol whips, dashes and NPC attacks keep their previous directions.
+- **Stray Dogs.** Two level 1 dogs wander the main street and a third follows a trail at the edge of the neighbourhood. They stay through day and night. A dog only bites someone who hurt it. Nearby dogs and bystanders stay out of the fight.
+- Each dog has 16 HP and a bite that deals 2–4 damage before armour every 1.1 seconds. A Rusted Blade takes one or two hits. Dogs award 5 XP, use the low-level creature loot table and respawn after 60 seconds. `Gameplay.Creatures` now defaults to `["Stray Dog"]`. An explicit list in `server.json` still takes precedence.
+- **The Wicked.** The pistol grip and slide tilt by 45 degrees. The quick bolt and charged cast start with raised arms and show red magic around the hands. The held orb is gone. The projectile still appears on release. Holding the cast button now shows the release before the next charge.
+- **Hillbilly Hut.** Each isolated hut has a scarecrow, a hanging deer or a mannequin to one side of the entrance. The choice stays the same on return. The props leave the entrance clear and disappear with the hut.
+- **Protocol 15** requires the matching client and server for the dog and changed melee sweep. World generator 14 stays in use. Saved terrain edits and building damage are preserved.
+
+**Checked**
+- Built the Windows client and .NET 8 server. Validated 56 frames, including the clothing mask, muzzle flashes, hat markers and both hands in each casting frame.
+- Checked melee sweeps at 65 aim angles, the dog population across 17 seeds and two-player retaliation, bystander safety, XP and respawning. Compared Build 31 and 32 terrain and building positions on four seeds with both biome settings.
+- Checked dogs by day and night, all three warning models, all four hut door orientations and another player's spell charge and release on a local server.
+
+## Build 31
+
+- **Two more parked vehicles in West Wood.** Look for a faded blue and cream 1980 Dodge D150 pickup and a burgundy 1977 Chevrolet Monte Carlo Landau with a dark vinyl roof.
+- The neighbourhood still has 2 or 3 parked vehicles. About a third of parking spaces use the new models. The others keep the same cars as before. The choice stays the same when you return.
+- The cars use the existing 2 × 3 spaces and hitboxes. No world or protocol change. Saved worlds are kept and Build 30 clients and servers still connect.
+
+**Checked**
+- Unity imported both models and built the Windows client. The Unity compiler check and .NET 8 server build passed.
+- Across 100 generated worlds, all six vehicle models appeared and every neighbourhood had 2 or 3 vehicles. The selection test also checked the fallback when both new models are missing.
+- On a local test server with seed 12345, both new vehicles appeared together near (245, 256) by day and night and from different camera angles.
+
 ## Build 30
 
 - **Wading snaps:** a character now drops half under the moment they start wading and stands back up the moment they leave the water, with no easing. The eased version still looked half sunk for a moment after stepping onto land, as if clipping into the ground.

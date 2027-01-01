@@ -2,15 +2,15 @@ namespace HotW.Shared
 {
     /// <summary>
     /// Slot numbers of a character's inventory, as used by the protocol and the saved character:
-    ///   0-3   equipment: weapon, armour, hat, chain (equipped items are always active)
+    ///   0-3   equipment: weapon, armour, ability, chain (equipped items are always active)
     ///   4-7   containers: bag 1, bag 2, pouch belt 1, pouch belt 2
     ///   8-23  item slots, four per container: 8-11 belong to bag 1, 12-15 to bag 2, 16-19 to belt 1, 20-23 to belt 2
-    /// Item slots only exist while their container is equipped. Characters start with one bag (4 slots), so
+    /// Item slots only exist while their container is equipped. Characters have one permanent bag (4 slots), so
     /// two bags and two pouch belts give the maximum of 16.
     /// </summary>
     public static class InventoryLayout
     {
-        public const byte Weapon = 0, Armour = 1, Hat = 2, Chain = 3;
+        public const byte Weapon = 0, Armour = 1, Ability = 2, Chain = 3;
         public const int EquipCount = 4;
         public const byte Bag1 = 4, Bag2 = 5, Belt1 = 6, Belt2 = 7;
         public const int ContainerCount = 4;
@@ -19,7 +19,9 @@ namespace HotW.Shared
         public const int ItemSlotCount = ContainerCount * SlotsPerContainer;
         public const int Total = FirstItem + ItemSlotCount;
         /// <summary>InventoryMove destination that drops the item on the ground.</summary>
+        public const byte Burn = 253;
         public const byte Drop = 255;
+        public const byte Reload = 254;
 
         public static bool IsEquip(int slot) { return slot >= 0 && slot < EquipCount; }
         public static bool IsContainerSlot(int slot) { return slot >= Bag1 && slot <= Belt2; }
@@ -75,7 +77,7 @@ namespace HotW.Shared
             {
                 case ItemCategory.Weapon: return Weapon;
                 case ItemCategory.Armour: return Armour;
-                case ItemCategory.Hat: return Hat;
+                case ItemCategory.Ability: return Ability;
                 case ItemCategory.Chain: return Chain;
                 default: return -1;
             }
@@ -89,7 +91,7 @@ namespace HotW.Shared
             {
                 case Weapon: return d.IsWeapon;
                 case Armour: return d.Category == ItemCategory.Armour;
-                case Hat: return d.Category == ItemCategory.Hat;
+                case Ability: return d.Category == ItemCategory.Ability;
                 case Chain: return d.Category == ItemCategory.Chain;
                 case Bag1:
                 case Bag2: return d.IsContainer && !d.IsBelt;
@@ -105,7 +107,7 @@ namespace HotW.Shared
             {
                 case Weapon: return "Weapon";
                 case Armour: return "Armour";
-                case Hat: return "Hat";
+                case Ability: return "Ability";
                 case Chain: return "Chain";
                 case Bag1:
                 case Bag2: return "Bag";

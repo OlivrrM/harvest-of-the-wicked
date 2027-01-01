@@ -13,6 +13,19 @@ namespace HotW.Client
     /// </summary>
     public sealed class BuildingRenderer
     {
+        // Sign mount on the face of the door tile. The centre of the glass in
+        // works_pawn is halfway up the shade (y 1.43..1.59), .578 out from it.
+        static Vector3 SignMount(BuildingInfo b)
+        {
+            return new Vector3(b.DoorX+.5f,0,b.DoorZ+.5f)+
+                WorldArt.TurnQuarter(new Vector3(0,0,-.5f),HouseStyle.Turns(b));
+        }
+
+        public static Vector3 PawnLamp(BuildingInfo b)
+        {
+            return SignMount(b)+WorldArt.TurnQuarter(new Vector3(0,1.51f,-.578f),HouseStyle.Turns(b));
+        }
+
         const float Overhang = 0.18f;
 
         readonly ClientWorld _world;
@@ -74,6 +87,41 @@ namespace HotW.Client
                 {
                     Color tint = b.Faction > 0 ? TilePalette.Faction(b.Faction) : Color.white;
                     WorldArt.Emit(_g, p.Model, p.Origin, p.Turns, p.MirrorX, p.MirrorZ, tint, Burn(b), p.Scale, Vector3.zero);
+                    if (b.Kind == BuildingKind.House && b.Style == HouseStyle.Box && b!=HousePlan.PawnHouse(_world.Buildings))
+                    {
+                        WorldArt.Model detail = WorldArt.Attachment("den_ac", 0);
+                        Vector3 door = new Vector3(b.DoorX + 0.5f, 0f, b.DoorZ + 0.5f);
+                        Vector3 offset = new Vector3(1.4f, 0.46f, -0.58f);
+                        int turns = HouseStyle.Turns(b);
+                        if (detail != null) WorldArt.Emit(_g, detail, door + WorldArt.TurnQuarter(offset, turns),
+                            turns, false, false, Color.white, Burn(b) * .53f);
+                    }
+                    if (b == HousePlan.PawnHouse(_world.Buildings))
+                    {
+                        WorldArt.Model sign=WorldArt.Attachment("works_pawn",0);
+                        int facing=HouseStyle.Turns(b);
+                        WorldArt.Model money=WorldArt.Attachment("works_money",0);
+                        if(money!=null)WorldArt.Emit(_g,money,new Vector3(b.DoorX+.5f,0,b.DoorZ+.5f)+
+                            WorldArt.TurnQuarter(new Vector3(-.69f,0,-.5f),facing),facing,false,false,Color.white,Burn(b));
+                        if(sign!=null)WorldArt.Emit(_g,sign,SignMount(b),facing,false,false,Color.white,Burn(b));
+                    }
+                    if (b == HousePlan.Workshop(_world.Buildings))
+                    {
+                        WorldArt.Model rack = WorldArt.Attachment("yard_wood",0);
+                        int facing = HouseStyle.Turns(b);
+                        Vector3 stoop = new Vector3(b.DoorX+.5f,0,b.DoorZ+.5f);
+                        if (rack != null) WorldArt.Emit(_g,rack,stoop + WorldArt.TurnQuarter(
+                            new Vector3(-1.50f,0,-1f),facing),facing,false,false,Color.white,Burn(b));
+                    }
+                    if (b == HousePlan.Workshop(_world.Buildings) && b.Style == HouseStyle.Ell)
+                    {
+                        WorldArt.Model fascia = WorldArt.Attachment("yard_sign",0);
+                        int turn = HouseStyle.Turns(b);
+                        Vector3 anchor = new Vector3(b.DoorX+.5f,0,b.DoorZ+.5f);
+                        if (fascia != null) WorldArt.Emit(_g,fascia,anchor + WorldArt.TurnQuarter(
+                            new Vector3(1.55f,0,1.27f),turn),turn,false,false,Color.white,Burn(b));
+                    }
+                    HollowWarning.Emit(_g, b, p, _world.Cycle.Seed, Burn(b), _world.Map);
                     if (BuildingKind.HasOpenDeck(b.Kind, b.Faction))
                     {
                         // The saw bench on the open deck, where the art notes put it.

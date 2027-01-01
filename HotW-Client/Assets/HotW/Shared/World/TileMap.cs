@@ -109,19 +109,84 @@ namespace HotW.Shared
             return TileDefs.Ground(Ground[i]).BlocksProjectiles;
         }
 
-        /// <summary>
-        /// The box that blocks walkers here: its middle as an offset (ox, oz) from the tile's middle, and half its
-        /// size along x and z (0.5 = the whole tile). Most boxes are centred; chain-link lies along a tile edge. Only
-        /// meaningful where BlocksMovement is true; unwalkable ground fills the tile.
-        /// </summary>
-        public void MoveBox(int x, int z, out float ox, out float oz, out float hx, out float hz)
+        public struct Box
         {
-            ox = oz = 0f;
-            hx = hz = 0.5f;
-            if (!InBounds(x, z)) return;
-            int i = z * Width + x;
-            if (!TileDefs.Ground(Ground[i]).Walkable) return;
-            BlockBox(Block[i], Data[i], out ox, out oz, out hx, out hz);
+            public float Left, Right, Bottom, Top;
+            public Box(float left, float right, float bottom, float top)
+            {
+                Left=left; Right=right; Bottom=bottom; Top=top;
+            }
+            public bool Overlaps(float x, float z, float radius)
+            {
+                return x+radius>Left && x-radius<Right && z+radius>Bottom && z-radius<Top;
+            }
+        }
+
+        // World-space boxes, with no heap allocation in collision and aim queries.
+        public struct Shape
+        {
+            public int Count;
+            public Box First, Second, Third;
+            public Box this[int i] { get { return i==0 ? First : i==1 ? Second : Third; } }
+            public void Add(Box b)
+            {
+                if (Count==0) First=b;
+                else if (Count==1) Second=b;
+                else Third=b;
+                Count++;
+            }
+            public bool Overlaps(float x, float z, float r)
+            {
+                for(int i=0;i<Count;i++) if(this[i].Overlaps(x,z,r)) return true;
+                return false;
+            }
+        }
+
+        bool WoodAt(int x,int z)
+        {
+            byte b=BlockAt(x,z);
+            return b==BlockType.LumberWall || b==BlockType.Door;
+        }
+
+        // Neighbours determine both rendered boards and collision. A lone post
+        // gets two opposing wings. A dead end stops at its central post.
+        public int TimberMask(int x,int z)
+        {
+            int m=(WoodAt(x-1,z)?1:0)|(WoodAt(x+1,z)?2:0)|(WoodAt(x,z-1)?4:0)|(WoodAt(x,z+1)?8:0);
+            return m==0?3:m;
+        }
+
+        public static Shape TimberShape(int x,int z,int mask)
+        {
+            // Keep each run flush across its joins. End caps reach the post
+            // edge, including on the outside of a corner.
+            float cx=x+.5f, cz=z+.5f;
+            const float hx=.061f, hz=.0825f;
+            Shape s=new Shape();
+            if((mask&3)!=0 || mask==0)
+                s.Add(new Box((mask&1)!=0?x:cx-hx,(mask&2)!=0?x+1:cx+hx,cz-hz,cz+hz));
+            if((mask&12)!=0)
+                s.Add(new Box(cx-hx,cx+hx,(mask&4)!=0?z:cz-hz,(mask&8)!=0?z+1:cz+hz));
+            return s;
+        }
+
+        public Shape HitShape(int x,int z,bool shot)
+        {
+            float ox=0,oz=0,hx=.5f,hz=.5f;
+            if(InBounds(x,z))
+            {
+                int i=z*Width+x;
+                GroundDef g=TileDefs.Ground(Ground[i]);
+                if(shot ? !g.BlocksProjectiles : g.Walkable)
+                {
+                    if(Block[i]==BlockType.LumberWall) return TimberShape(x,z,TimberMask(x,z));
+                    BlockBox(Block[i],Data[i],out ox,out oz,out hx,out hz);
+                }
+            }
+            float cx=x+.5f+ox,cz=z+.5f+oz;
+            Shape result=new Shape();
+            result.Add(new Box(cx-hx,cx+hx,cz-hz,cz+hz));
+            return result;
         }
 
         /// <summary>
@@ -161,17 +226,6 @@ namespace HotW.Shared
             if (!InBounds(x, z)) return false;
             GroundDef g = TileDefs.Ground(Ground[z * Width + x]);
             return g.Walkable && !g.Liquid;
-        }
-
-        /// <summary>The box that stops projectiles here (see MoveBox).</summary>
-        public void ShotBox(int x, int z, out float ox, out float oz, out float hx, out float hz)
-        {
-            ox = oz = 0f;
-            hx = hz = 0.5f;
-            if (!InBounds(x, z)) return;
-            int i = z * Width + x;
-            if (TileDefs.Ground(Ground[i]).BlocksProjectiles) return;
-            BlockBox(Block[i], Data[i], out ox, out oz, out hx, out hz);
         }
 
         static void BlockBox(byte b, byte data, out float ox, out float oz, out float hx, out float hz)

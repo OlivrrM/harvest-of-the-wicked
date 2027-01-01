@@ -13,6 +13,7 @@ namespace HotW.Client
         public string Text;
         public Color Color;
         public float Time;
+        public bool HistoryOnly;
     }
 
     /// <summary>
@@ -41,6 +42,7 @@ namespace HotW.Client
         public RosterMsg Roster;
         public int CurrentInstanceId;
         public DiedMsg Death;
+        public int FallenFaction;
         public DialogMsg Dialog;
         public readonly List<ChatLine> Chat = new List<ChatLine>();
         /// <summary>Chat lines ever added (the list drops its oldest), so a scrolled-back chat can hold its place.</summary>
@@ -48,7 +50,10 @@ namespace HotW.Client
         public readonly List<ChatLine> Notices = new List<ChatLine>();
         public bool ShowDebug;
         public bool ShowHelp;
+        bool hideUI;
+        bool CleanView { get { return hideUI && !ShowMenu && !ShowHelp && (Dialog==null || View.Console.Active); } }
         public bool ShowMenu;
+        public bool HelpFromMenu { get; private set; }
 
         MenuUI _menu;
         HudUI _hud;
@@ -76,6 +81,7 @@ namespace HotW.Client
             Application.runInBackground = true;
             Application.targetFrameRate = 120;
             Settings = ClientSettings.Load();
+            AudioListener.volume=Settings.Master;
             ShowDebug = Settings.ShowDebug;
             Username = Settings.Username;
             Cam = Camera.main;
@@ -249,32 +255,28 @@ namespace HotW.Client
             Send(c);
         }
 
-        public void ChooseDialog(int option)
+        public void ChooseDialog(int option,int target=-1)
         {
             if (Dialog == null) return;
+            InputMap.CapturePointer();
             DialogChoiceMsg d = new DialogChoiceMsg();
             d.NpcId = Dialog.NpcId;
             d.Option = (byte)option;
+            d.Target = (byte)(target+1);
+            d.Revision = Dialog.Revision;
             Send(d);
-        }
-
-        public void MoveItem(int from, int to)
-        {
-            InventoryMoveMsg m = new InventoryMoveMsg();
-            m.From = (byte)from;
-            m.To = (byte)to;
-            Send(m);
         }
 
         void LeaveWorldView()
         {
             if (View != null)
             {
+                _hud.LeaveWorld();
                 View.Dispose();
                 View = null;
             }
             Dialog = null;
-            ShowMenu = false;
+            HelpFromMenu = ShowHelp = ShowMenu = false;
             InputMap.KeyboardCaptured = false;
             HotWMaterials.ResetLight();
             if (Cam != null)
@@ -287,13 +289,14 @@ namespace HotW.Client
         /// <summary>How much chat history is kept for scrolling back.</summary>
         public const int MaxChatLines = 200;
 
-        public void AddChat(string text, Color color)
+        public void AddChat(string text, Color color, bool historyOnly = false)
         {
             ChatLine l = new ChatLine();
             l.Text = text;
             l.Color = color;
             l.Time = Time.time;
             Chat.Add(l);
+            l.HistoryOnly = historyOnly;
             ChatTotal++;
             if (Chat.Count > MaxChatLines) Chat.RemoveAt(0);
         }
@@ -306,7 +309,7 @@ namespace HotW.Client
             l.Time = Time.time;
             Notices.Add(l);
             if (Notices.Count > 6) Notices.RemoveAt(0);
-            AddChat(text, color);
+            AddChat(text, color, true);
         }
 
         // ------------------------------------------------------------------ messages
@@ -373,6 +376,13 @@ namespace HotW.Client
                     CurrentInstanceId = Roster.InstanceId;
                     if (View != null) LeaveWorldView();
                     Screen = ClientScreen.Roster;
+                    if (_resetPending && Roster.Text=="Progress reset. Create a fresh character.")
+                    {
+                        CubeFall.ClearProgress();
+                        JumpyCoupe.ClearProgress();
+                        PlayerPrefs.Save();
+                    }
+                    _resetPending=false;
                     if (!string.IsNullOrEmpty(Roster.Text)) SetStatus(Roster.Text, false);
                     Debug.Log("HotW: roster for instance " + Roster.InstanceId + ", needs create: " + Roster.NeedsCreate);
                     if (Roster.NeedsCreate && Settings.AutoCreate)
@@ -402,15 +412,20 @@ namespace HotW.Client
                 {
                     ChatMsg c = (ChatMsg)m;
                     Color col = c.Channel == ChatChannel.System ? new Color(1f, 0.9f, 0.55f)
-                        : c.Channel == ChatChannel.Whisper ? new Color(0.9f, 0.6f, 1f)
-                        : c.Channel == ChatChannel.Faction ? new Color(0.6f, 1f, 0.7f) : Color.white;
-                    string who = string.IsNullOrEmpty(c.Sender) ? "" : (c.Channel == ChatChannel.Faction ? "[Faction] " : "") + c.Sender + ": ";
+                        : c.Channel == ChatChannel.Whisper ? new Color(.93f,.72f,.92f)
+                        : c.Channel == ChatChannel.Faction ? new Color(.7f,.88f,.64f) : new Color(.96f,.9f,.79f);
+                    string who = string.IsNullOrEmpty(c.Sender) ? "" : (c.Channel == ChatChannel.Faction ? "[Faction] " : c.Channel == ChatChannel.Whisper ? "[Whisper] " : "") + c.Sender + ": ";
                     AddChat(who + c.Text, col);
                     return;
                 }
                 case S2C.Notice:
                 {
                     NoticeMsg n = (NoticeMsg)m;
+                    if(View!=null && n.Text.StartsWith("Inventory full.") && Dialog!=null && Dialog.Loot!=LootSource.None)
+                    {
+                        _hud.FullLoot=Dialog.NpcId;
+                        _hud.FullUntil=Time.unscaledTime+2.8f;
+                    }
                     Color col;
                     switch (n.Kind)
                     {
@@ -420,19 +435,41 @@ namespace HotW.Client
                         case NoticeKind.Broadcast: col = new Color(0.6f, 0.85f, 1f); break;
                         default: col = new Color(0.9f, 0.9f, 0.9f); break;
                     }
-                    if (View != null) AddNotice(n.Text, col);
+                    if (View != null && n.Kind==NoticeKind.Achievement && n.Text.StartsWith("Level ")) AddChat(n.Text,col);
+                    else if (View != null) AddNotice(n.Text, col);
                     else SetStatus(n.Text, n.Kind == NoticeKind.Error);
                     return;
                 }
                 case S2C.Died:
                     Death = (DiedMsg)m;
-                    LeaveWorldView();
+                    FallenFaction = View != null ? View.World.MyFaction : FactionId.None;
                     Screen = ClientScreen.Dead;
+                    if (View != null && View.Me != null && !View.Console.Active && !Settings.AutoPlay)
+                    {
+                        View.BeginDeath(View.Me);
+                        return;
+                    }
+                    LeaveWorldView();
                     if (Settings.AutoPlay) JoinInstance(CurrentInstanceId);
                     return;
                 case S2C.Dialog:
                 {
                     DialogMsg d = (DialogMsg)m;
+                    if (View != null) View.ShowClimate = false;
+                    if (View != null) View.ConsoleResponse(d);
+                    if(View!=null && d.NpcId==HousePlan.AtmTarget && d.Options.Count>0)
+                    {
+                        View.ShowAllBags=false;
+                        bool done=d.Text.StartsWith("Exchanged") || d.Text.StartsWith("Withdrew") || d.Text.StartsWith("Deposited");
+                        if (done) View.ShopSound("atm-cash");
+                        else if (d.Text.StartsWith("Inventory") || d.Text.StartsWith("Insufficient") || d.Text.StartsWith("Balance changed"))
+                            View.ShopSound("atm-denied");
+                        else if (Dialog==null || Dialog.NpcId!=d.NpcId) View.ShopSound("atm-ready");
+                        else if (Dialog.Options.Count==0 || Dialog.Options[0]!=d.Options[0]) View.ShopSound("atm-key");
+                    }
+                    // Contents can be refreshed after every pickup. Only opening a source makes a sound.
+                    if (View!=null && d.Loot!=LootSource.None &&
+                        (Dialog==null || Dialog.Loot!=d.Loot || Dialog.NpcId!=d.NpcId)) View.OpenLoot(d.Loot);
                     Dialog = d.Options.Count == 0 && string.IsNullOrEmpty(d.Text) ? null : d;
                     return;
                 }
@@ -446,6 +483,9 @@ namespace HotW.Client
         }
 
         // ------------------------------------------------------------------ frame
+
+        bool _lostFocus;
+        void OnApplicationFocus(bool focused) { _lostFocus = !focused; }
 
         void Update()
         {
@@ -462,37 +502,155 @@ namespace HotW.Client
                 }
             }
 
+            if (Screen == ClientScreen.Dead || Screen == ClientScreen.Roster)
+            {
+                if (Input.GetKeyDown(KeyCode.F3)) ShowDebug = !ShowDebug;
+                if (ShowDebug && IsAdmin && Input.GetKeyDown(KeyCode.End))
+                    Send(new EnterWorldMsg { DebugWicked = true });
+            }
+            if (View != null && Screen == ClientScreen.Dead)
+            {
+                if (Time.time - View.Me.DeathTime > HudUI.DeathDuration || Input.GetKeyDown(KeyCode.Escape)) LeaveWorldView();
+                else View.UpdateDeath(Time.deltaTime);
+                return;
+            }
             if (View != null)
             {
-                HandleWorldKeys();
-                View.InputEnabled = !ShowMenu && Dialog == null;
-                InputMap.PointerOverUi = _hud.PointerOverUi();
-                InputMap.PointerOverChat = _hud.PointerOverChat();
+                if (Input.GetKeyDown(KeyCode.F1))
+                {
+                    hideUI = !hideUI;
+                    if (hideUI) _hud.CancelPointer();
+                }
+                View.ConsolePad = new Pad();
+                if (View.Console.Active)
+                {
+                    if (Dialog != null && Dialog.Playing && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)))
+                        ChooseDialog(0);
+                    else if (View.Console.Running)
+                    {
+                        View.ConsolePad = Pad.Read();
+                        View.ConsolePad.LostFocus = _lostFocus;
+                        bool test = IsAdmin && View.Console.PlayingCubeFall && Input.GetKey(KeyCode.F3);
+                        View.ConsolePad.DeveloperRun = test && (Input.GetKeyDown(KeyCode.Alpha6) || Input.GetKeyDown(KeyCode.Keypad6));
+                        View.ConsolePad.PreviewDoor = test && Input.GetKeyDown(KeyCode.Alpha4);
+                        View.ConsolePad.PreviewEnd = test && Input.GetKeyDown(KeyCode.Alpha5);
+                        View.ConsolePad.PreviewHole = test && (Input.GetKeyDown(KeyCode.Alpha7) || Input.GetKeyDown(KeyCode.Keypad7));
+                        View.ConsolePad.PreviewFinal = test && (Input.GetKeyDown(KeyCode.Alpha8) || Input.GetKeyDown(KeyCode.Keypad8));
+                        View.ConsolePad.PreviewDepth = test && (Input.GetKeyDown(KeyCode.Alpha3) || Input.GetKeyDown(KeyCode.Keypad3));
+                        View.ConsolePad.PreviewVan = IsAdmin && Input.GetKey(KeyCode.F3) && Input.GetKeyDown(KeyCode.V);
+                    }
+                }
+                else HandleWorldKeys();
+                View.InputEnabled = !ShowMenu && !ShowHelp && Dialog == null && !View.Console.Active;
+                if (!View.InputEnabled || _hud.ChatOpen) InputMap.CapturePointer();
+                InputMap.PointerOverUi = !CleanView && _hud.PointerOverUi();
+                InputMap.PointerOverChat = !CleanView && _hud.PointerOverChat();
                 InputMap.KeyboardCaptured = _hud.ChatOpen;
-                Cam.rect = new Rect(0f, _hud.PanelFraction, 1f, 1f - _hud.PanelFraction);
+                float panel = CleanView ? 0f : _hud.PanelFraction;
+                Cam.rect = new Rect(0f, panel, 1f, 1f - panel);
+                View.ConsolePad.Clean = hideUI;
                 View.Update(Time.deltaTime);
                 if (_pilot != null) _pilot.Update(Time.deltaTime);
             }
-            else if (Input.GetKeyDown(KeyCode.F3))
+            else if (Screen != ClientScreen.Dead && Screen != ClientScreen.Roster && Input.GetKeyDown(KeyCode.F3))
             {
                 ShowDebug = !ShowDebug;
             }
             Automation();
         }
 
+        // Temporary animation checks. The server enforces admin access on both commands.
+        bool _resetPending;
+        int _debugItem;
+        public ItemDef DebugItem { get { return Items.All[_debugItem]; } }
+        void DebugKeys()
+        {
+            if (Input.GetKeyDown(KeyCode.End)) Send(new EnterWorldMsg { DebugWicked = true });
+            if (Input.GetKeyDown(KeyCode.Delete) && (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)))
+                { _resetPending=true; SendChat("/resetmyprogress"); }
+            if (Input.GetKeyDown(KeyCode.F2))
+            {
+                bool ctrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
+                SendChat("/testitem " + (ctrl ? Items.CubeFall : Items.JumpyCoupe));
+            }
+            if (Input.GetKeyDown(KeyCode.Home)) SendChat("/arcade");
+            if (Input.GetKeyDown(KeyCode.F4)) SendChat("/corpse");
+            ushort id = 0;
+            if (Input.GetKeyDown(KeyCode.F5)) id = Items.RustedBlade;
+            if (Input.GetKeyDown(KeyCode.F6)) id = Items.LumberjackAxe;
+            if (Input.GetKeyDown(KeyCode.F7)) id = Items.OldRevolver;
+            if (Input.GetKeyDown(KeyCode.F8)) id = Items.ScrapSmg;
+            if (Input.GetKeyDown(KeyCode.F9)) id = Items.HuntingRifle;
+            if (Input.GetKeyDown(KeyCode.F10)) id = Items.CrackedOrb;
+            if (Input.GetKeyDown(KeyCode.F11)) id = Items.Bag;
+            int step = Input.GetKeyDown(KeyCode.PageUp) ? -1 : Input.GetKeyDown(KeyCode.PageDown) ? 1 : 0;
+            if (step != 0)
+            {
+                int n = Items.All.Count;
+                do { _debugItem = (_debugItem + step + n) % n; } while (DebugItem.NpcOnly);
+            }
+            if (Input.GetKeyDown(KeyCode.Insert)) id = DebugItem.Id;
+            if (id != 0) SendChat("/testitem " + id);
+        }
+
+        public bool ShowSettings;
+        public void TogglePanel(int button)
+        {
+            if (Dialog != null || View == null) return;
+            View.ShowClimate=button==0 && !View.ShowClimate;
+            ShowSettings=false;
+            View.ShowAllBags = button == 1 && !View.ShowAllBags;
+            bool back = button == 2 && ShowHelp && HelpFromMenu;
+            HelpFromMenu = button == 2 && ShowMenu;
+            ShowHelp = button == 2 && !ShowHelp;
+            ShowMenu = back || (button == 3 && !ShowMenu);
+        }
+
         void HandleWorldKeys()
         {
             if (_hud.ChatOpen) return;
-            if (Input.GetKeyDown(KeyCode.F3)) ShowDebug = !ShowDebug;
-            if (Input.GetKeyDown(KeyCode.H) || Input.GetKeyDown(KeyCode.F1)) ShowHelp = !ShowHelp;
-            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7))
+            if (Dialog != null && Dialog.Loot != LootSource.None)
             {
-                if (Dialog != null) Dialog = null;
+                if (Input.GetKeyDown(KeyCode.JoystickButton0)) ChooseDialog(Dialog.Contents.Count);
+                if (Input.GetKeyDown(KeyCode.JoystickButton1)) ChooseDialog(Dialog.Options.Count - 1);
+            }
+            if (Dialog != null && Dialog.NpcId < 0 && Dialog.Title == "Sawmill")
+            {
+                if (Input.GetKeyDown(KeyCode.JoystickButton0)) ChooseDialog(0);
+                if (Input.GetKeyDown(KeyCode.JoystickButton3) && Dialog.Options.Count > 2) ChooseDialog(1);
+                if (Input.GetKeyDown(KeyCode.JoystickButton1)) ChooseDialog(Dialog.Options.Count-1);
+            }
+            if (Dialog != null && Dialog.NpcId == Arcade.Target)
+                _hud.ConsolePadKeys(Dialog);
+            if (Dialog!=null && Dialog.Speaker!=0)
+            {
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1) ||
+                    Input.GetKeyDown(KeyCode.JoystickButton7)) { ChooseDialog(255); Dialog=null; }
+                else if ((Dialog.BankStart>=0 || Dialog.Speaker==EntityTypes.Broker) && Input.GetKeyDown(KeyCode.B)) View.ShowAllBags=!View.ShowAllBags;
+                else _hud.ConversationKeys();
+                return;
+            }
+            if (Input.GetKeyDown(KeyCode.F3)) ShowDebug = !ShowDebug;
+            if (Dialog == null && Input.GetKeyDown(KeyCode.H)) TogglePanel(2);
+
+            if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) ||
+                ((ShowHelp || ShowMenu) && Input.GetKeyDown(KeyCode.JoystickButton1)))
+            {
+                if (Dialog != null)
+                {
+                    if (Dialog.NpcId < 0 || Dialog.Loot != LootSource.None) ChooseDialog(Dialog.Options.Count - 1);
+                    Dialog = null;
+                }
+                else if (ShowHelp) TogglePanel(2);
+                else if (ShowMenu && ShowSettings) ShowSettings=false;
+                else if (ShowMenu) ShowMenu = false;
                 else if (View.BuildSlot > 0) View.BuildSlot = 0;
-                else if (ShowHelp) ShowHelp = false;
+                else if (View.ShowClimate) View.ShowClimate = false;
+                else if (View.ShowAllBags) View.ShowAllBags = false;
                 else ShowMenu = !ShowMenu;
             }
-            if (ShowMenu || Dialog != null) return;
+            if (ShowMenu || ShowHelp || Dialog != null) return;
+            if (ShowDebug && IsAdmin && !ShowHelp) DebugKeys();
             // Number keys use the n-th open bag or belt slot.
             for (int i = 1; i <= 9; i++)
             {
@@ -555,9 +713,85 @@ namespace HotW.Client
             }
         }
 
+        Material _interfaceMaterial;
+
+        void OnDestroy()
+        {
+            if (_interfaceMaterial != null) Destroy(_interfaceMaterial);
+        }
+
         void OnGUI()
         {
             UI.Begin(Settings.UiScale);
+            if (Event.current.type != EventType.Repaint ||
+                (View != null && (CleanView || View.Console.Active)) || !SystemInfo.supportsRenderTextures)
+            {
+                DrawInterface();
+                return;
+            }
+
+            if (_interfaceMaterial == null)
+            {
+                Shader shader = Resources.Load<Shader>("HotW/Shaders/Interface");
+                if (shader == null || !shader.isSupported) { DrawInterface(); return; }
+                _interfaceMaterial = new Material(shader);
+            }
+
+            // One pass for the whole interface, including fonts. Keep layout, hit testing
+            // and world projection in the same coordinates as the native display.
+            int w = Mathf.RoundToInt(UnityEngine.Screen.width * .875f);
+            int h = Mathf.RoundToInt(UnityEngine.Screen.height * .875f);
+            var layer = RenderTexture.GetTemporary(w, h, 0, RenderTextureFormat.ARGB32);
+            // Keep small glyphs and palette entries on the original raster grid.
+            layer.filterMode = FilterMode.Point;
+            layer.wrapMode = TextureWrapMode.Clamp;
+            var prev = RenderTexture.active;
+            var matrix = GUI.matrix;
+            var mouse = Event.current.mousePosition;
+            try
+            {
+                GL.PushMatrix();
+                try
+                {
+                    RenderTexture.active = layer;
+                    GL.Clear(false, true, Color.clear);
+                    GL.LoadPixelMatrix(0, w, h, 0);
+                    UI.Scale = w / UI.Width;
+                    GUI.matrix = Matrix4x4.Scale(new Vector3(UI.Scale, h / UI.Height, 1));
+                    Event.current.mousePosition = mouse;
+                    UI.RasterPointer = GUIUtility.GUIToScreenPoint(mouse);
+                    DrawInterface();
+                }
+                finally
+                {
+                    GL.PopMatrix();
+                    RenderTexture.active = prev;
+                    UI.Scale = UI.ScreenScale;
+                    GUI.matrix = matrix;
+                    Event.current.mousePosition = mouse;
+                }
+                // The camera leaves the panel strip untouched. Clear the previous frame
+                // there before compositing translucent gauges, lettering and slot fills.
+                if (View != null && (Screen == ClientScreen.World || Screen == ClientScreen.Dead))
+                    UI.Rect(new Rect(0, UI.Height - HudUI.PanelHeight, UI.Width, HudUI.PanelHeight), Color.black);
+                Graphics.DrawTexture(new Rect(0, 0, UI.Width, UI.Height), layer, _interfaceMaterial);
+            }
+            finally { RenderTexture.ReleaseTemporary(layer); }
+        }
+
+        void DrawInterface()
+        {
+            if (View != null && Screen == ClientScreen.Dead)
+            {
+                if (!CleanView) _hud.DrawDeath();
+                return;
+            }
+            if (View != null && Screen == ClientScreen.World && CleanView) return;
+            if (View != null && View.Console.Active)
+            {
+                if (View.Console.OnScreen) _hud.ConsoleControls();
+                return;
+            }
             if (View != null && Screen == ClientScreen.World) _hud.Draw();
             else _menu.Draw();
             if (ShowDebug) _hud.DrawDebug();

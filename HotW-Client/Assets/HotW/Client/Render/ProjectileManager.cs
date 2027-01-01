@@ -23,7 +23,7 @@ namespace HotW.Client
             public ProjectileState State;
             public float Radius;
             public Color Color;
-            public float Age;
+            public float Age, NextTrailAt;
             public bool Predicted;
             public bool Dead;
             public float TrailX, TrailZ;
@@ -140,7 +140,7 @@ namespace HotW.Client
         {
             s.Dead = true;
             if (reason == ProjectileEndReason.HitWall) _fx.WallImpact(x, z, false, s.Color);
-            else if (reason == ProjectileEndReason.HitEntity) _fx.EntityHit(x, z, s.Color, IsBig(s.Kind));
+            else if (reason == ProjectileEndReason.HitEntity) return; // Damage events drive all hit effects.
             else if (!IsBullet(s.Kind)) _fx.Puff(x, z, s.Color);
         }
 
@@ -224,18 +224,38 @@ namespace HotW.Client
                 {
                     Vector3 dir = new Vector3(s.State.DirX, 0f, s.State.DirZ);
                     float len = s.Kind == ProjectileKind.BulletHeavy ? 0.7f : 0.5f;
+                    Vector3 side = Vector3.Cross(dir,batch.CameraForward).normalized;
+                    batch.Tracer(p-dir*len,p,side*.105f,new Color32(34,17,15,183));
+                    batch.Tracer(p-dir*len*.93f,p,side*.061f,new Color32(255,240,216,230));
                     batch.Streak(p - dir * len, p, s.Kind == ProjectileKind.BulletHeavy ? 0.16f : 0.11f, EffectBatch.CellGlow,
                         new Color32((byte)(c.r * 255), (byte)(c.g * 255), (byte)(c.b * 255), 255), EffectBatch.Additive);
-                    batch.Billboard(p, 0.22f, EffectBatch.CellDot, new Color32(255, 250, 220, 255), EffectBatch.Additive);
+                    batch.Fleck(p, .17f, 0, EffectBatch.Flash, new Color32(255, 241, 205, 243), EffectBatch.Sparks);
                 }
                 else
                 {
                     bool big = IsBig(s.Kind);
                     float size = Mathf.Max(0.35f, s.Radius * 2.6f) * (1f + Mathf.Sin(s.Age * 30f) * 0.08f);
+                    bool wicked = s.Faction == FactionId.Wicked && (s.Kind == ProjectileKind.OrbBolt || s.Kind == ProjectileKind.OrbBig);
+                    if (wicked)
+                    {
+                        // Let the hand flash show through before the travelling spell reaches full brightness.
+                        float launch = Mathf.Clamp01(s.Age / 0.09f);
+                        size *= Mathf.Lerp(0.35f, 1f, launch);
+                        c = Color.Lerp(new Color(1f,.05f,.09f), new Color(.74f,.08f,.045f), launch);
+                    }
                     Color32 glow = new Color32((byte)(c.r * 255), (byte)(c.g * 255), (byte)(c.b * 255), 230);
-                    batch.Billboard(p, size * 1.6f, EffectBatch.CellGlow, glow, EffectBatch.Additive);
-                    batch.Billboard(p, size * 0.6f, EffectBatch.CellDot, new Color32(255, 255, 255, 230), EffectBatch.Additive);
-                    if (big || Random.value < 0.5f)
+                    Vector3 tail = new Vector3(s.State.DirX,0,s.State.DirZ);
+                    batch.EnergyShot(p,tail,size,s.Age,glow,new Color32(255,242,222,230),big);
+                    // Emitting every render frame piles up additive light over the casting pose.
+                    if (wicked)
+                    {
+                        if (s.Age >= 0.09f && s.Age >= s.NextTrailAt)
+                        {
+                            _fx.DashTrail(s.State.X, s.State.Z, c);
+                            s.NextTrailAt = s.Age + (big ? 1f / 60f : 1f / 30f);
+                        }
+                    }
+                    else if (big || Random.value < 0.5f)
                         _fx.DashTrail(s.State.X, s.State.Z, c);
                     light.AddLight(s.State.X, s.State.Z, big ? 4f : 2.2f, c, big ? 0.7f : 0.35f);
                 }

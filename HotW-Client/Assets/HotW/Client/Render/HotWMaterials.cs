@@ -8,7 +8,7 @@ namespace HotW.Client
         public static Material World;
         /// <summary>The world with textures and models (used instead of World once there is any world art).</summary>
         public static Material WorldTextured;
-        public static Material Sprite;
+        public static Material Sprite, FadingSprite;
         public static Material Effect;
         public static Material EffectAdd;
         public static Material EffectFire;
@@ -35,6 +35,10 @@ namespace HotW.Client
             EffectAdd = Make("HotW/EffectAdd", "Sprites/Default");
             EffectFire = Make("HotW/EffectFire", "Sprites/Default");
             Sprite.SetFloat("_Cutoff", 0.5f);
+            FadingSprite = new Material(Sprite);
+            FadingSprite.SetFloat("_DepthWrite", 0);
+            FadingSprite.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            FadingSprite.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
             Bloom = Make("HotW/Bloom", "Sprites/Default");
             Shader contact = Shader.Find("HotW/ContactShadow");
             if (contact != null)

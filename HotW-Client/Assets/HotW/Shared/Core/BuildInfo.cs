@@ -7,7 +7,7 @@ namespace HotW.Shared
     /// </summary>
     public static class BuildInfo
     {
-        public const int Build = 30;
+        public const int Build = 179;
 
         public static string Label { get { return "Build " + Build; } }
     }
